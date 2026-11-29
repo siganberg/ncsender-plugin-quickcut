@@ -931,8 +931,9 @@
   .qc-row-3.qc-type-row { grid-template-columns: minmax(auto, 1.4fr) repeat(2, minmax(auto, 1fr)); }
   /* Sides (or Points) is a short number; the size label beside it is a
      menu. */
-  .qc-row-3.qc-poly-size-row { grid-template-columns: minmax(0, 0.7fr) minmax(auto, 1.3fr) minmax(0, 1fr); }
-  .qc-row-3.qc-type-mid-row { grid-template-columns: minmax(auto, 1fr) minmax(auto, 1.4fr) minmax(auto, 1fr); }
+  /* Equal thirds: each field's - + box needs the room (wireStepButtons). */
+  .qc-row-3.qc-poly-size-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .qc-row-3.qc-type-mid-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   /* Depth: Total Depth, Depth of Cut and, with Holding Tabs on (its
      switch is in the card header), Tabs / Tab Width / Tab Height. */
   .qc-row-5 { display: grid; gap: 12px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -1586,6 +1587,17 @@
   .qc-input:disabled { opacity: 0.5; cursor: not-allowed; }
   .qc-relief-field.qc-relief-off { opacity: 0.5; }
   .qc-relief-field.qc-relief-off .qc-select { cursor: not-allowed; }
+  /* - value + (wireStepButtons): the box takes the field's frame, height,
+     colour and corners, its focus ring and its error border. */
+  .nc-step { height: auto; min-height: 40px; border-radius: 8px; border-color: var(--color-border); background: var(--color-surface); }
+  #qc-common-cards .nc-step { background: var(--color-surface-muted); }
+  /* width 0: an input's own width (20 characters) would set the grid column's minimum. */
+  .nc-step > .qc-input { width: 0; min-height: 38px; padding: 9px 2px; text-align: center; text-overflow: ellipsis; background: transparent !important; }
+  .nc-step > .qc-input:focus { box-shadow: none; }
+  .nc-step > .qc-input:disabled { opacity: 1; }
+  .nc-step:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent); }
+  .nc-step:has(> .qc-input-error), .nc-step:has(> .qc-input-error):focus-within { border-color: #d32f2f; }
+  .nc-step-btn { flex-basis: 28px !important; }
   .qc-input:focus, .qc-select:focus {
     outline: none;
     border-color: var(--color-accent);
@@ -1906,18 +1918,18 @@
      Plunge, Material and Flutes on one row. Spindle: RPM and Delay, then
      Mist and Flood side by side. */
   @media (orientation: portrait), (max-width: 1199px) {
-    .qc-panel > .qc-header-cards { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
-    .qc-panel > .qc-header-cards > .qc-header-card:first-child { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, 0.9fr); align-content: start; gap: 10px 10px; }
+    .qc-panel > .qc-header-cards { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
+    .qc-panel > .qc-header-cards > .qc-header-card:first-child { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, 0.75fr); align-content: start; gap: 10px 10px; }
     .qc-panel > .qc-header-cards > .qc-header-card:first-child > .qc-row-3,
     .qc-panel > .qc-header-cards > .qc-header-card:first-child > .qc-row-2 { display: contents; }
     .qc-panel > .qc-header-cards > .qc-header-card:first-child > .qc-header-card-title { grid-column: 1 / -1; }
     .qc-panel > .qc-header-cards .qc-bit-mode { grid-column: span 2; align-self: end; }
     /* The picked tool and the typed size: the same box, as tall as the switch. */
     .qc-panel > .qc-header-cards button.qc-tool-row { grid-column: span 2; align-self: stretch; }
-    .qc-has-tool-lib .qc-panel > .qc-header-cards .qc-field:has(> #qc-bit) { grid-column: span 2; align-self: stretch; }
-    .qc-has-tool-lib .qc-panel > .qc-header-cards .qc-field:has(> #qc-bit):not(.qc-bit-hidden) { display: flex; flex-direction: column; }
-    .qc-has-tool-lib .qc-panel > .qc-header-cards .qc-field > #qc-bit { flex: 1; height: auto; }
-    .qc-has-tool-lib .qc-panel > .qc-header-cards .qc-field:has(> #qc-bit) > label { display: none; }
+    .qc-has-tool-lib .qc-panel > .qc-header-cards .qc-field:has(#qc-bit) { grid-column: span 2; align-self: stretch; }
+    .qc-has-tool-lib .qc-panel > .qc-header-cards .qc-field:has(#qc-bit):not(.qc-bit-hidden) { display: flex; flex-direction: column; }
+    .qc-has-tool-lib .qc-panel > .qc-header-cards .qc-field > :is(#qc-bit, .nc-step) { flex: 1; height: auto; }
+    .qc-has-tool-lib .qc-panel > .qc-header-cards .qc-field:has(#qc-bit) > label { display: none; }
     .qc-panel > .qc-header-cards > .qc-header-card + .qc-header-card { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 10px; }
     .qc-panel > .qc-header-cards > .qc-header-card + .qc-header-card > .qc-header-card-title,
     .qc-panel > .qc-header-cards > .qc-header-card + .qc-header-card > .qc-coolant-toggles { grid-column: 1 / -1; }
@@ -1941,16 +1953,18 @@
   /* Chamfering on Drill: the Hole card's fields are all hidden, so the card
      goes too; the Chamfer card says what the Hole card would. */
   .qc-drl-side:has(#qc-chamfer-enable:checked) > .qc-card:first-child { display: none; }
-  /* Chamfer in the narrow Drill column: its fields three to a row. */
-  .qc-drl-side #qc-chamfer-card .qc-row-5, .qc-cut-side #qc-chamfer-card .qc-row-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Chamfer in the narrow Drill column: its fields two to a row (- + boxes). */
+  .qc-drl-side #qc-chamfer-card .qc-row-5, .qc-cut-side #qc-chamfer-card .qc-row-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* Seven edges: two rows of four. */
   .qc-chf-edge .qc-seg { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
   .qc-cut-side > .qc-card:first-child > .qc-chf-edge { margin-bottom: 10px; }
   #qc-chamfer-card .qc-field:has(> #qc-chamfer-method) { grid-column: 1 / -1; }
+  /* Its "Blank: through" needs the width; the others pair up. */
+  #qc-chamfer-card .qc-row-5 > .qc-field:has(#qc-chamfer-cut-depth) { grid-column: 1 / -1; }
   .qc-drl-bevel { fill: none; stroke: var(--qc-m-bevel); }
   .qc-drl-bevel-guide { fill: none; stroke: var(--qc-m-hatch); stroke-width: 0.35; stroke-dasharray: 1 1; }
   /* Drilling only moves in Z, at the Plunge Rate: no Feed Rate to ask for. */
-  .qc-content[data-view="drill"]:not(.qc-chamfer-mode) .qc-field:has(> #qc-feed) { display: none; }
+  .qc-content[data-view="drill"]:not(.qc-chamfer-mode) .qc-field:has(#qc-feed) { display: none; }
   .qc-drl-stock { stroke: color-mix(in srgb, var(--color-text-primary) 28%, transparent); stroke-width: 0.3; }
   /* The big top view: holes in the stock, small label, thin marks. */
   .qc-drl-big .qc-shape-fill { fill: var(--qc-m-hatch-bg); stroke: var(--qc-m-hatch); stroke-width: 0.35; }
@@ -1979,15 +1993,20 @@
     .qc-drl-sidefig { grid-column: 2; grid-row: 2; height: auto; min-height: 220px; }
   }
   /* Inset, spelled out (see wireInsetUI). */
-  .qc-inset-field.qc-inset-v2 { width: 180px; align-items: stretch !important; gap: 8px; }
+  .qc-inset-field.qc-inset-v2 { width: 200px; align-items: stretch !important; gap: 8px; }
   .qc-inset-v2 > select.qc-label-select { display: none !important; }
   .qc-inset-head { display: flex; flex-direction: column; gap: 6px; }
   .qc-inset-title { font-size: 0.78rem; font-weight: 600; color: var(--color-text-secondary); text-align: center; }
   .qc-inset-seg button { font-size: 0.78rem; min-height: 30px; }
-  .qc-inset-v2 .qc-inset-inputs { align-items: center; gap: 6px; }
-  .qc-inset-ax { position: relative; flex: 1; min-width: 0; display: flex; }
-  .qc-inset-ax em { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 0.72rem; font-weight: 700; color: var(--color-text-secondary); pointer-events: none; }
-  .qc-inset-v2 .qc-inset-inputs .qc-input { display: block !important; padding-left: 22px !important; padding-right: 8px !important; }
+  /* X over Y, each with its - + box; the link beside both. */
+  .qc-inset-v2 .qc-inset-inputs { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
+  .qc-inset-ax { grid-column: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+  .qc-inset-ax + .qc-inset-lock + .qc-inset-ax { grid-row: 2; }
+  .qc-inset-v2 button.qc-inset-lock { grid-column: 2; grid-row: 1 / span 2; }
+  .qc-inset-ax em { flex: none; width: 10px; font-style: normal; font-size: 0.72rem; font-weight: 700; color: var(--color-text-secondary); pointer-events: none; }
+  .qc-inset-ax .nc-step { flex: 1; min-width: 0; }
+  .qc-inset-v2 .qc-inset-inputs .qc-input { display: block !important; }
+  .qc-inset-v2 .nc-step:has(> .qc-input[readonly]) { opacity: 0.6; }
   .qc-inset-v2 .qc-input[readonly] { opacity: 0.6; }
   button.qc-inset-lock { flex: none; width: 28px; height: 28px; min-height: 0 !important; padding: 0 !important; margin: 0 !important; border: 1px solid var(--color-border) !important; border-radius: 7px !important; background: transparent !important; color: var(--color-text-secondary) !important; display: grid; place-items: center; cursor: pointer; }
   button.qc-inset-lock svg { width: 15px; height: 15px; }
@@ -2076,7 +2095,7 @@
 
   /* ============ Shapes (Rectangle first): Shape + Depth + side view | top view + Pattern ============ */
   .qc-panel.qc-shp-panel > form { flex: 1 1 auto; min-height: 0; }
-  .qc-shp-layout { flex: 1 1 auto; min-height: 0; height: 100%; display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 18px; }
+  .qc-shp-layout { flex: 1 1 auto; min-height: 0; height: 100%; display: grid; grid-template-columns: minmax(340px, 440px) minmax(0, 1fr); gap: 18px; }
   .qc-shp-side, .qc-shp-stage { display: flex; flex-direction: column; gap: var(--qc-section-gap); min-height: 0; }
   .qc-shp-side > .qc-card, .qc-shp-stage > .qc-card { flex: 0 0 auto; }
   .qc-shp-sidefig { flex: 1 1 0; min-height: 180px; }
@@ -2145,10 +2164,12 @@
     .qc-shp-stage > .qc-shp-top { order: -1; }
     .qc-shp-stage > .qc-card:not(.qc-shp-top) { order: 1; }
     .qc-shp-stage > .qc-shp-top { height: 36vh; flex: 0 0 auto; }
-    .qc-shp-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); grid-template-rows: auto auto minmax(0, 1fr); align-items: stretch; }
-    .qc-shp-side > .qc-shp-shape { grid-column: 1; grid-row: 1 / span 3; }
-    .qc-shp-side > .qc-card:not(.qc-shp-shape) { grid-column: 2; grid-row: 1; }
-    .qc-shp-side > .qc-shp-sidefig { grid-column: 2; grid-row: 2 / span 2; height: auto; min-height: 200px; }
+    /* Shape across (its fields' - + boxes need the room), then Depth
+       beside the side view. */
+    .qc-shp-side { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); grid-template-rows: auto auto; align-items: stretch; }
+    .qc-shp-side > .qc-shp-shape { grid-column: 1 / -1; grid-row: 1; }
+    .qc-shp-side > .qc-card:not(.qc-shp-shape) { grid-column: 1; grid-row: 2; }
+    .qc-shp-side > .qc-shp-sidefig { grid-column: 2; grid-row: 2; height: auto; min-height: 200px; }
     /* Chamfering: the top view across, then Shape with Pattern under it on
        the left and the (tall) Chamfer card on the right; no side view. */
     .qc-chamfer-mode .qc-shp-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "top top" "shape chamfer" "pattern chamfer"; grid-template-rows: auto auto 1fr; }
@@ -4292,11 +4313,12 @@
     wirePatternStyleSwitches();
     watchAxes();
     watchAutosave();
-    $('qc-bit').parentNode.querySelector('.qc-bit-label').addEventListener('click', function(evt) {
+    $('qc-bit').closest('.qc-field').querySelector('.qc-bit-label').addEventListener('click', function(evt) {
       evt.preventDefault();
       if (!state.atc) useLoadedToolDiameter();
     });
     var toolsRead = state.atc ? wireToolMenu() : readSpindleTool();
+    wireStepButtons();
     wireRunNotes();
     wireStartingFeeds();
     ROOT.addEventListener('change', function(e) {
@@ -5585,7 +5607,7 @@
 
   // Parsing what's typed in a length or feed field (1/4", 6.35mm, 100ipm,
   // 8mm*2) comes from the shared ncsender-unit-input library.
-// BEGIN ncsender-unit-input 0.1.5 (e15fb62): pasted by node .scripts/sync-unit-input.mjs; edit the library, not this.
+// BEGIN ncsender-unit-input 0.1.8 (57496bc): pasted by node .scripts/sync-unit-input.mjs; edit the library, not this.
 // Generated from src/unit-input.js by build.mjs: edit that, then npm run build.
 var NcUnitInput = (function () {
 /**
@@ -5803,6 +5825,17 @@ function roundInches(inch) {
 }
 
 /**
+ * The usual step of a field in the units shown: { step, fine }. A length
+ * steps by 1 mm or 1/16" (fine 0.1 mm or 0.005"), a feed by 100 mm/min or
+ * 5 in/min (fine 10 or 0.5), anything else by 1 (fine 0.1).
+ */
+function unitStep(kind, isImperial) {
+  if (kind === 'length') return isImperial ? { step: 0.0625, fine: 0.005 } : { step: 1, fine: 0.1 };
+  if (kind === 'feed') return isImperial ? { step: 5, fine: 0.5 } : { step: 100, fine: 10 };
+  return { step: 1, fine: 0.1 };
+}
+
+/**
  * Makes every field under `root` that has a data-unit attribute
  * ("length" or "feed") work like QuickCut's:
  * - Leaving it (or Enter) rewrites what was typed as a plain number in the
@@ -5810,8 +5843,10 @@ function roundInches(inch) {
  *   It listens for blur (not focusout, which fires after the field's own
  *   blur) in the capture phase on root, so the plugin's own blur,
  *   focusout and Enter handlers see the plain number.
- * - Up / Down step the value like Chrome DevTools: 1, Shift 10, Alt
- *   (Option) 0.1, Ctrl (Command) 0.001, in the field's units. A step never
+ * - Up / Down step the value like Chrome DevTools, in the field's units: by
+ *   its data-step, else unitStep's (1 mm or 1/16", 100 mm/min or 5 in/min),
+ *   Shift x10, Alt (Option) the fine step (0.1 mm or 0.005"), Ctrl
+ *   (Command) 0.001. A step never
  *   goes under the field's min (data-min or min): it stops at a whole
  *   minimum and doesn't move for an odd one. data-integer steps by 1 or
  *   more. Each step fires `input`, then calls opts.onStep(el).
@@ -5842,10 +5877,13 @@ function wireUnitFields(root, opts) {
     if (!el || el.disabled || el.readOnly) return;
     if (evt.key === 'Enter') { normalize(el); return; }
     if (opts.arrows === false || (evt.key !== 'ArrowUp' && evt.key !== 'ArrowDown')) return;
+    if (el.parentNode && el.parentNode.classList && el.parentNode.classList.contains('nc-step')) return; // wireSteppers steps it
     var imp = imperial();
     var current = parseUnitValue(el.value, imp, el.getAttribute('data-unit'));
     if (current == null || !isFinite(current)) current = 0;
-    var step = evt.ctrlKey || evt.metaKey ? 0.001 : (evt.shiftKey ? 10 : (evt.altKey ? 0.1 : 1));
+    var u = unitStep(el.getAttribute('data-unit'), imp), own = parseFloat(el.getAttribute('data-step'));
+    var base = own > 0 ? own : u.step;
+    var step = evt.ctrlKey || evt.metaKey ? 0.001 : (evt.shiftKey ? base * 10 : (evt.altKey ? u.fine : base));
     if (el.hasAttribute('data-integer')) step = Math.max(1, step);
     var next = current + (evt.key === 'ArrowUp' ? step : -step);
     var min = parseFloat(el.getAttribute('data-min') != null ? el.getAttribute('data-min') : el.getAttribute('min'));
@@ -5868,7 +5906,223 @@ function wireUnitFields(root, opts) {
   };
 }
 
-return { MM_PER_INCH: MM_PER_INCH, parseUnitValue: parseUnitValue, unitValueProblem: unitValueProblem, unitMmPer: unitMmPer, parseUnitMath: parseUnitMath, parseUnitQuantity: parseUnitQuantity, roundDisplay: roundDisplay, mmToDisplay: mmToDisplay, displayToMm: displayToMm, formatMm: formatMm, textToMm: textToMm, roundInches: roundInches, wireUnitFields: wireUnitFields };
+// The stepper's look, as ncSender's probe dialog (ProbeStepper): the frame is
+// the field, the input inside it between the - and + buttons. The input is
+// width 0 and grows to fill the box: its own width (20 characters) would set
+// a grid column's minimum. A read-only field's buttons are hidden. ncSender's dialog
+// rules beat plugin classes, hence !important on the buttons. wireSteppers adds
+// it once to the page (opts.css false to style it yourself).
+var STEPPER_CSS = '.nc-step{display:flex;align-items:stretch;width:100%;height:36px;box-sizing:border-box;' +
+  'border:1px solid var(--color-border,#888);border-radius:var(--radius-small,4px);background:var(--color-surface,#fff);overflow:hidden}' +
+  '.nc-step:focus-within{border-color:var(--color-accent,#1abc9c)}' +
+  '.nc-step:has([aria-invalid="true"]){border-color:#d32f2f}' +
+  '.nc-step.is-disabled{opacity:.55}' +
+  '.nc-step.is-readonly .nc-step-btn{visibility:hidden}' +
+  '.nc-step>input{flex:1 1 0;min-width:0;width:0;height:100%;margin:0;border:0 !important;border-radius:0;' +
+  'background:transparent;padding:0 4px;text-align:center;box-shadow:none !important;outline:none}' +
+  '.nc-step-btn{flex:0 0 34px;border:0 !important;padding:0 !important;margin:0;border-radius:0 !important;min-width:0 !important;' +
+  'background:color-mix(in srgb,var(--color-text-secondary,#888) 20%,var(--color-surface,#fff)) !important;' +
+  'color:var(--color-text-primary,#222) !important;font-family:inherit;font-size:1.25rem !important;font-weight:700;line-height:1;' +
+  'cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}' +
+  '.nc-step-btn:active:not(:disabled){background:color-mix(in srgb,var(--color-accent,#1abc9c) 35%,var(--color-surface,#fff)) !important}' +
+  '.nc-step-btn:disabled{opacity:.4;cursor:default}';
+
+/**
+ * - value + buttons around number fields, for a touch screen (as ncSender's
+ * probe dialog). For every field matching opts.selector (default
+ * 'input[data-unit], input[data-step]') under root:
+ *   - the buttons take no keyboard focus (tabindex -1): Tab still goes from
+ *     field to field;
+ *   - a press steps to the next whole step (4.3 + 1 -> 5), holding repeats
+ *     faster; Up / Down step too (Shift x10);
+ *   - each step fires `input` on the field; the end of a press (a release,
+ *     an arrow key, a click with no pointer) that changed the value fires
+ *     `change`, then calls opts.onCommit(el);
+ *   - a touch that turns into a scroll (pointercancel before the first
+ *     repeat) puts the value back and fires no change;
+ *   - an empty field steps from 0 (clamped to min and max), except - on a
+ *     field with data-blank-ok (or stepOf's blankOk: true), which stays blank;
+ *   - the buttons are disabled with the field, when it's read-only (hidden
+ *     too, class is-readonly), and at its limits; they're named after the
+ *     field's label ("Increase Depth"): its <label>, aria-labelledby, else
+ *     aria-label.
+ * Step, min and max: opts.stepOf(el, imperial) -> { step, min, max, blankOk }
+ * in the units shown, else the field's data-step (or step), data-min (or
+ * min) and data-max (or max); with no step, unitStep's for its data-unit
+ * (1 mm or 1/16", 100 mm/min or 5 in/min, else 1). Typed units are read first (data-unit).
+ * Wire wireUnitFields too for typed units: it leaves the arrows to this.
+ * Returns { refresh, unwire }: refresh() after changing a field's value,
+ * disabled, read-only, label or limits from code (input and change events refresh by themselves).
+ */
+function wireSteppers(root, opts) {
+  opts = opts || {};
+  var doc = root.ownerDocument || document;
+  function imperial() {
+    return typeof opts.imperial === 'function' ? !!opts.imperial() : !!opts.imperial;
+  }
+  function attrNum(el, a, b) {
+    var t = el.getAttribute(a) != null ? el.getAttribute(a) : el.getAttribute(b);
+    var v = t == null || t === '' ? NaN : parseFloat(t);
+    return isFinite(v) ? v : null;
+  }
+  function spec(el) {
+    var imp = imperial(), s = (opts.stepOf && opts.stepOf(el, imp)) ||
+      { step: attrNum(el, 'data-step', 'step'), min: attrNum(el, 'data-min', 'min'), max: attrNum(el, 'data-max', 'max') };
+    return {
+      step: s.step > 0 ? s.step : unitStep(el.getAttribute('data-unit'), imp).step,
+      min: s.min == null ? -Infinity : s.min, max: s.max == null ? Infinity : s.max,
+      blankOk: !!s.blankOk || el.hasAttribute('data-blank-ok')
+    };
+  }
+  function valueOf(el) {
+    var t = el.value.trim();
+    if (!t) return null;
+    var v = el.getAttribute('data-unit') ? parseUnitValue(t, imperial(), el.getAttribute('data-unit')) : Number(t.replace(',', '.'));
+    return v == null || !isFinite(v) ? null : v;
+  }
+  function decimals(step) {
+    var s = String(step);
+    return s.indexOf('.') < 0 ? 0 : s.length - s.indexOf('.') - 1;
+  }
+  function fire(el, type) {
+    el.dispatchEvent(new Event(type, { bubbles: true }));
+  }
+  function bump(el, dir, times) {
+    if (el.disabled || el.readOnly) return false;
+    var s = spec(el), step = s.step * (times || 1), cur = valueOf(el);
+    if (cur == null && dir < 0 && s.blankOk) return false; // blank means something
+    if (cur == null) cur = 0; // an empty field steps from 0, not from its minimum
+    var next = (dir > 0 ? Math.floor(cur / step + 1e-6) + 1 : Math.ceil(cur / step - 1e-6) - 1) * step;
+    if (!isFinite(next)) return false;
+    next = Math.min(s.max, Math.max(s.min, next));
+    var text = String(Number(next.toFixed(decimals(s.step) + 2)));
+    if (text === el.value.trim()) return false;
+    el.value = text;
+    fire(el, 'input');
+    return true;
+  }
+  // Text of a node, leaving out the stepper box (a <label> may wrap it) and
+  // controls in it (a menu's every option, a button's text).
+  function textOf(n, skip) {
+    if (n === skip || /^(SELECT|BUTTON|TEXTAREA|INPUT)$/.test(n.tagName)) return '';
+    if (n.nodeType === 3) return n.nodeValue;
+    var t = '';
+    for (var c = n.firstChild; c; c = c.nextSibling) t += textOf(c, skip);
+    return t;
+  }
+  function nameOf(box) {
+    var el = box.input, t = '';
+    // A <label> wrapping the field labels the - button once the box is in
+    // it (its first labelable descendant): the label around is read too.
+    var lab = el.labels && el.labels.length ? el.labels[0] : box.el.closest && box.el.closest('label');
+    if (lab) t = textOf(lab, box.el);
+    var ids = !t.trim() && el.getAttribute('aria-labelledby');
+    if (ids) {
+      t = ids.split(/\s+/).map(function (id) {
+        var n = id && doc.getElementById(id);
+        return n ? textOf(n, box.el) : '';
+      }).join(' ');
+    }
+    if (!t.trim()) t = el.getAttribute('aria-label') || '';
+    return t.replace(/\s+/g, ' ').trim() || 'value';
+  }
+  function label(b, text) {
+    if (b.getAttribute('aria-label') !== text) b.setAttribute('aria-label', text);
+  }
+  function refresh(box) {
+    var el = box.input, s = spec(el), v = valueOf(el), off = el.disabled || el.readOnly, name = nameOf(box);
+    box.minus.disabled = off || (v != null ? v <= s.min + 1e-9 : s.blankOk);
+    box.plus.disabled = off || (v != null && v >= s.max - 1e-9);
+    box.el.classList.toggle('is-disabled', !!el.disabled);
+    box.el.classList.toggle('is-readonly', !!el.readOnly);
+    label(box.minus, 'Decrease ' + name);
+    label(box.plus, 'Increase ' + name);
+  }
+  // held: the field being pressed; start: its text at the press; repeated:
+  // whether the hold has stepped again since.
+  var timer = null, held = null, start = null, repeated = false;
+  // The end of a press: change and onCommit, when the value moved.
+  function commit(el) {
+    fire(el, 'change');
+    if (opts.onCommit) opts.onCommit(el);
+  }
+  function release() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (held) { var el = held; held = null; if (el.value !== start) commit(el); }
+  }
+  // The browser cancels the press when the touch turns into a scroll: a scroll
+  // never steps, so the first step is taken back and no change fires.
+  function cancel() {
+    if (held && !repeated) {
+      var el = held;
+      if (timer) { clearTimeout(timer); timer = null; }
+      held = null;
+      if (el.value !== start) { el.value = start; fire(el, 'input'); }
+      return;
+    }
+    release();
+  }
+  function button(text, dir, el) {
+    var b = doc.createElement('button');
+    b.type = 'button'; b.className = 'nc-step-btn'; b.textContent = text; b.tabIndex = -1;
+    b.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 || b.disabled) return;
+      e.preventDefault(); release(); held = el; start = el.value; repeated = false; bump(el, dir);
+      var delay = 400;
+      var again = function () {
+        repeated = true;
+        if (!bump(el, dir)) return release();
+        delay = Math.max(50, delay * 0.8); timer = setTimeout(again, delay);
+      };
+      timer = setTimeout(again, delay);
+    });
+    b.addEventListener('pointerup', release); b.addEventListener('pointerleave', release);
+    b.addEventListener('pointercancel', cancel);
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    // A click with no pointer press (a screen reader, a keyboard on the button): one step.
+    b.addEventListener('click', function (e) { if (e.detail === 0 && !b.disabled && bump(el, dir)) commit(el); });
+    return b;
+  }
+  function onKey(e) {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    if (bump(e.target, e.key === 'ArrowUp' ? 1 : -1, e.shiftKey ? 10 : 1)) commit(e.target);
+  }
+  if (opts.css !== false && doc.head && !doc.getElementById('nc-step-css')) {
+    var style = doc.createElement('style');
+    style.id = 'nc-step-css'; style.textContent = STEPPER_CSS;
+    doc.head.appendChild(style);
+  }
+  var boxes = [];
+  Array.prototype.forEach.call(root.querySelectorAll(opts.selector || 'input[data-unit], input[data-step]'), function (el) {
+    if (el.parentNode && el.parentNode.classList && el.parentNode.classList.contains('nc-step')) return; // wired already
+    var box = { el: doc.createElement('div'), input: el, minus: button('−', -1, el), plus: button('+', 1, el) };
+    box.el.className = 'nc-step';
+    el.parentNode.insertBefore(box.el, el);
+    box.el.appendChild(box.minus); box.el.appendChild(el); box.el.appendChild(box.plus);
+    el.addEventListener('keydown', onKey);
+    boxes.push(box);
+  });
+  // Disabled and at-the-limit states follow the fields, however they change.
+  function sync() { boxes.forEach(refresh); }
+  root.addEventListener('input', sync); root.addEventListener('change', sync);
+  sync();
+  return {
+    refresh: sync,
+    unwire: function () {
+      release();
+      root.removeEventListener('input', sync); root.removeEventListener('change', sync);
+      boxes.forEach(function (box) {
+        box.input.removeEventListener('keydown', onKey);
+        box.el.parentNode.insertBefore(box.input, box.el);
+        box.el.parentNode.removeChild(box.el);
+      });
+      boxes = [];
+    }
+  };
+}
+
+return { MM_PER_INCH: MM_PER_INCH, parseUnitValue: parseUnitValue, unitValueProblem: unitValueProblem, unitMmPer: unitMmPer, parseUnitMath: parseUnitMath, parseUnitQuantity: parseUnitQuantity, roundDisplay: roundDisplay, mmToDisplay: mmToDisplay, displayToMm: displayToMm, formatMm: formatMm, textToMm: textToMm, roundInches: roundInches, unitStep: unitStep, wireUnitFields: wireUnitFields, STEPPER_CSS: STEPPER_CSS, wireSteppers: wireSteppers };
 })();
 if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
 // END ncsender-unit-input
@@ -5918,17 +6172,27 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // first. Whole-number fields step at least 1. A step never goes below
   // the field's minimum (see below); going over the maximum is left to
   // validation. The listener is on ROOT, so it goes away with the dialog.
+  // Capture phase, and the event goes no further: a field with - + buttons
+  // (wireStepButtons) would step again in the library's own arrow handler.
   function wireArrowKeySteps() {
     ROOT.addEventListener('keydown', function(evt) {
       if (evt.key !== 'ArrowUp' && evt.key !== 'ArrowDown') return;
       var el = evt.target;
       if (!el || el.tagName !== 'INPUT' || el.disabled || el.readOnly) return;
-      var unitKind = el.getAttribute('data-unit');
-      if (!unitKind && el.type !== 'number') return;
+      var unitKind = el.getAttribute('data-unit'), boxed = el.parentNode && el.parentNode.classList.contains('nc-step');
+      if (!unitKind && el.type !== 'number' && !boxed) return;
+      evt.stopPropagation();
       var current = unitKind ? parseUnitValue(el.value, state.isImperial, unitKind) : parseFloat(el.value);
       if (current == null || !isFinite(current)) current = 0;
       var step = evt.ctrlKey || evt.metaKey ? 0.001 : (evt.shiftKey ? 10 : (evt.altKey ? 0.1 : 1));
       var rules = validationRules()[el.id] || {};
+      // A ratio's own limits (its field's rules are the length's).
+      if (boxed && !unitKind && el.type !== 'number') {
+        var own = stepOf(el, state.isImperial);
+        rules = { min: own.min };
+        // Plain steps by the field's own (0.1 for a slot ratio), x10 with Shift.
+        if (!(evt.ctrlKey || evt.metaKey || evt.altKey)) step = own.step * (evt.shiftKey ? 10 : 1);
+      }
       if (rules.integer) step = Math.max(1, step);
       var next = current + (evt.key === 'ArrowUp' ? step : -step);
       // Below the minimum: stop at it only when it's a whole number
@@ -5946,8 +6210,97 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       el.value = next;
       el.dispatchEvent(new Event('input', { bubbles: true }));
       noteHandEdit(el);
+    }, true);
+  }
+
+  // - value + buttons on every number field, for the Pi's touch screen (as
+  // ncSender's probe dialog; the unit-input library's wireSteppers). A
+  // press goes to the next whole step and holding repeats; the arrows stay
+  // QuickCut's own (above). Steps are in the units shown, sized to the
+  // field: a size by 1 mm or 1/16", a depth by 0.5 mm or 1/32", a depth of
+  // cut or tab height by 0.1 mm or 0.005". Limits are the fields' own
+  // (validationRules).
+  var STEP_FINE = /^qc-([a-z]+-step|[a-z]+-tabs-height|chamfer-width)$/;
+  var STEP_HALF = /^qc-(bit|[a-z]+-depth|[a-z]+-corner|chamfer-[a-z-]+|plan-start-thickness|drl-peck|join-width)$/;
+  // The rules once per tick: the library asks for every box on each input event.
+  var stepRulesCache = null;
+  function stepRules() {
+    if (!stepRulesCache) { stepRulesCache = validationRules(); Promise.resolve().then(function() { stepRulesCache = null; }); }
+    return stepRulesCache;
+  }
+  function stepOf(el, imp) {
+    var id = el.id, rules = stepRules()[id] || {}, step;
+    // blankOk: - leaves a blank that means something (Existing Depth: through).
+    var limits = function(s) { return { step: s, min: rules.min, max: rules.max, blankOk: !!rules.blankOk }; };
+    // Fields that switch to a ratio (no unit then): its own rule.
+    if (/-concentric-step$/.test(id) && rules.max === 99) return limits(1);
+    if (id === 'qc-fh-depth') return { step: imp ? 0.125 : 1, min: 0 };
+    if (id === 'qc-poly-inner' && !el.getAttribute('data-unit')) return { step: 1, min: STAR_RATIO_RULE.min, max: STAR_RATIO_RULE.max };
+    if (id === 'qc-key-length' && keyLengthIsRatio()) return { step: 0.1, min: KEYHOLE_RATIO_RULE.min, max: KEYHOLE_RATIO_RULE.max };
+    if (el.getAttribute('data-unit') === 'feed') return limits(imp ? 5 : 100);
+    if (el.getAttribute('data-unit') === 'length') {
+      if (/-concentric-/.test(id)) step = imp ? 0.0625 : 1;
+      else if (STEP_FINE.test(id)) step = imp ? 0.005 : 0.1;
+      else if (STEP_HALF.test(id)) step = imp ? 0.03125 : 0.5;
+      else step = imp ? 0.0625 : 1;
+      return limits(step);
+    }
+    if (id === 'qc-rpm') return limits(1000);
+    if (id === 'qc-drl-dwell') return limits(0.1);
+    if (/-stepover$/.test(id)) return limits(5);
+    if (/-(total-angle|sweep)$/.test(id)) return limits(15);
+    return limits(1);
+  }
+  var steppers = null;
+  // The end of a press that moved the value (none after a scroll): a hand
+  // edit, as the arrows' (feeds no longer follow the material, a pen's feed
+  // is remembered...); the field never had focus, so it's checked here
+  // (else a bad value stays unflagged and is saved), and saved: a press
+  // that ends off the button brings no click for watchAutosave.
+  function stepCommitted(el) {
+    noteHandEdit(el);
+    recheckField(el.id);
+    autosaveSoon();
+  }
+  function wireStepButtons() {
+    // Values set from code (a load, starting feeds) fire no event: the
+    // buttons' at-the-limit state is brought up to date before the press.
+    ROOT.addEventListener('pointerdown', function(e) {
+      if (e.target.closest && e.target.closest('.nc-step-btn')) refreshSteppers();
+    }, true);
+    steppers = NcUnitInput.wireSteppers(ROOT, {
+      // A ratio field has no data-unit at first: named here.
+      selector: '.qc-input[data-unit], input.qc-input[type="number"], #qc-poly-inner, #qc-key-length, input.qc-input[id$="-concentric-step"]',
+      imperial: function() { return state.isImperial; },
+      stepOf: stepOf,
+      onCommit: stepCommitted
+    });
+    // The library names the buttons from the field's <label> on every input
+    // and change; QuickCut's labels are often menus (Edge Inset, Slot
+    // Length...), which it can't read: named again after it, once a frame.
+    var renaming = false;
+    var renameSoon = function() {
+      if (renaming) return;
+      renaming = true;
+      requestAnimationFrame(function() { renaming = false; nameStepButtons(); });
+    };
+    ROOT.addEventListener('input', renameSoon);
+    ROOT.addEventListener('change', renameSoon);
+    nameStepButtons();
+  }
+  // After a value, limit or disabled state changes from code.
+  // The buttons are named after the field as it reads now ("Increase X
+  // Extent"), as the Help names its tips; labels change with menus and kinds.
+  function nameStepButtons() {
+    ROOT.querySelectorAll('.nc-step').forEach(function(box) {
+      var el = box.querySelector('input'), name = helpTipName(el, '');
+      if (!name || / switch$/.test(name)) return;
+      var btns = box.querySelectorAll('.nc-step-btn');
+      btns[0].setAttribute('aria-label', 'Decrease ' + name);
+      btns[1].setAttribute('aria-label', 'Increase ' + name);
     });
   }
+  function refreshSteppers() { if (steppers) { steppers.refresh(); nameStepButtons(); } }
 
   function mmToDisplay(mm)  { return state.isImperial ? mm * MM_TO_INCH : mm; }
   // Inches back to mm: the shortest mm number that shows as the same
@@ -6232,14 +6585,14 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       if (state.machineLimitXmm > 0) widthEl.value = roundDisplay(mmToDisplay(state.machineLimitXmm));
       if (state.machineLimitYmm > 0) heightEl.value = roundDisplay(mmToDisplay(state.machineLimitYmm));
       widthEl.readOnly = true; heightEl.readOnly = true;
-      widthEl.parentElement.style.opacity = '0.6';
-      heightEl.parentElement.style.opacity = '0.6';
+      widthEl.closest('.qc-field').style.opacity = '0.6';
+      heightEl.closest('.qc-field').style.opacity = '0.6';
       if (originWrap) { originWrap.style.opacity = '0.4'; originWrap.style.pointerEvents = 'none'; }
       setOriginPickerValue('qc-plan-origin', 'front-left');
     } else {
       widthEl.readOnly = false; heightEl.readOnly = false;
-      widthEl.parentElement.style.opacity = '';
-      heightEl.parentElement.style.opacity = '';
+      widthEl.closest('.qc-field').style.opacity = '';
+      heightEl.closest('.qc-field').style.opacity = '';
       if (originWrap) { originWrap.style.opacity = ''; originWrap.style.pointerEvents = ''; }
     }
     var lbl = $('qc-plan-depth-label');
@@ -7216,7 +7569,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
           updatePatternAngleLabels(prefix);
         });
       });
-      var input = $('qc-' + prefix + '-pattern-radius'), label = input.parentNode.querySelector('label[for="' + input.id + '"]');
+      var input = $('qc-' + prefix + '-pattern-radius'), label = input.closest('.qc-field').querySelector('label[for="' + input.id + '"]');
       var sel = document.createElement('select');
       sel.className = 'qc-label-select';
       sel.id = 'qc-' + prefix + '-pattern-radius-mode';
@@ -11181,7 +11534,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         '<div class="qc-seg qc-seg--2 qc-inset-seg" role="radiogroup" aria-label="Offset to"><button type="button" role="radio" data-to="edge">To edge</button><button type="button" role="radio" data-to="center">To center</button></div>';
       field.insertBefore(head, inputs);
       var wrap = function(input, axis) {
-        var w = document.createElement('label'); w.className = 'qc-inset-ax';
+        // Not a label: the first control in it is now the - button.
+        var w = document.createElement('span'); w.className = 'qc-inset-ax';
         w.innerHTML = '<em>' + axis + '</em>';
         input.parentNode.insertBefore(w, input); w.appendChild(input);
         return w;
@@ -12216,6 +12570,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var view = state.currentTab, pv = RUN_VIEWS[view];
     var section = ROOT.querySelector('.qc-content[data-view="' + view + '"]');
     if (section) fitLabelSelects(section);
+    refreshSteppers();
     updateToolSummary();
     var note = section && section.querySelector('.qc-run-note');
     if (!note) return;
@@ -12851,7 +13206,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     ROOT.querySelectorAll('.qc-rect-tri-only').forEach(function(el) { el.style.display = tri ? '' : 'none'; });
     ROOT.querySelectorAll('.qc-rect-arch-only').forEach(function(el) { el.style.display = arch ? '' : 'none'; });
     var corner = $('qc-rect-corner-field');
-    if (trap || tri || arch) $('qc-rect-type-row').insertBefore(corner, $('qc-rect-stepover').parentNode);
+    if (trap || tri || arch) $('qc-rect-type-row').insertBefore(corner, $('qc-rect-stepover').closest('.qc-field'));
     else $('qc-rect-size-row').appendChild(corner);
     // An ellipse has no corners; on a curve, Corner Relief would notch
     // every short edge, so neither shows.
@@ -12904,7 +13259,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     ROOT.querySelectorAll('.qc-rect-tri-field').forEach(function(el) {
       el.style.display = tri && el.getAttribute('data-by').split(' ').indexOf(by) >= 0 ? '' : 'none';
     });
-    $('qc-rect-height').parentNode.style.display = tri ? 'none' : '';
+    $('qc-rect-height').closest('.qc-field').style.display = tri ? 'none' : '';
     syncPeakOffset();
   }
   // Peak From Left is typed only for Peak From Left; otherwise it shows
@@ -15549,7 +15904,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       updateClearingVisibility('poly');
     }
     var start = $('qc-poly-start-field');
-    if (star) $('qc-poly-cut-type').closest('.qc-type-row').insertBefore(start, $('qc-poly-stepover').parentNode);
+    if (star) $('qc-poly-cut-type').closest('.qc-type-row').insertBefore(start, $('qc-poly-stepover').closest('.qc-field'));
     else $('qc-poly-sides').closest('.qc-row-3').appendChild(start);
     $('qc-poly-sub').textContent = star
       ? 'Cut a star: its points round a diameter, the corners between them on a smaller one.'
@@ -16106,6 +16461,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     units: { title: 'Typing units', notes: [
       'Size and feed fields accept a unit and convert it when you leave the field: <kbd>1/4"</kbd>, <kbd>5/4"</kbd>, <kbd>.25in</kbd>, <kbd>1-1/2"</kbd>, <kbd>6.35mm</kbd>, and for feeds <kbd>100ipm</kbd>, <kbd>2540mm/min</kbd>, <kbd>25mm/s</kbd>.',
       'Simple math works too: <kbd>8mm*2</kbd>, <kbd>1in+4mm</kbd>, <kbd>(1/4"+2mm)/2</kbd>. A number without a unit is in the units shown. A dash with no spaces is a mixed number (<kbd>1-1/2</kbd> is 1.5); with spaces it subtracts (<kbd>1 - 1/2</kbd> is 0.5). A decimal comma reads as a point (<kbd>1,5mm</kbd>), but <kbd>1,000</kbd> is refused, as it may be a thousands separator.',
+      'On a touch screen, every number field has <strong>&minus;</strong> and <strong>+</strong> buttons: a tap goes to the next whole step (a size by 1&nbsp;mm or 1/16&quot;, a depth by 0.5&nbsp;mm or 1/32&quot;, a depth of cut or tab height by 0.1&nbsp;mm or 0.005&quot;, a feed by 100&nbsp;mm/min or 5&nbsp;in/min, RPM by 1000), and holding repeats faster. They stop at the field&rsquo;s limits.',
       'With a keyboard, <kbd>&uarr;</kbd> / <kbd>&darr;</kbd> step a number by 1, with <kbd>Shift</kbd> 10, <kbd>Alt</kbd> 0.1, and <kbd>Ctrl</kbd> 0.001.' ] }
   };
 
@@ -16121,7 +16477,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   function helpTipName(el, cardTitle) {
     var text = function(node) {
       var c = node.cloneNode(true);
-      c.querySelectorAll('a, .qc-switch, input, select').forEach(function(x) { x.remove(); });
+      c.querySelectorAll('a, button, .qc-switch, input, select').forEach(function(x) { x.remove(); });
       return c.textContent.replace(/\s+/g, ' ').trim();
     };
     if (el.matches('.qc-measure-link')) return 'Measure';
@@ -16236,6 +16592,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       '<a href="#" class="qc-load-link qc-fh-print" id="qc-fh-print">Print</a>' +
       '</div>';
     $('qc-help-body').innerHTML = helpCard('Feeds &amp; Speeds', intro + ctl + '<div class="qc-fh-wrap" id="qc-fh-table">' + feedsHelpTable() + '</div>') + helpDocsCard();
+    // Its Total Depth gets - + too; wired on the row, which goes with the next page.
+    NcUnitInput.wireSteppers(ROOT.querySelector('.qc-fh-ctl'), { selector: '#qc-fh-depth', imperial: function() { return state.isImperial; }, stepOf: stepOf, css: false });
     $('qc-help-for').textContent = ' — Feeds & Speeds';
     $('qc-help-sub').style.display = 'none';
     $('qc-help-all').style.display = '';
