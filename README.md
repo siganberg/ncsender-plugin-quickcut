@@ -333,6 +333,20 @@ Size, depth, distance, and feed fields accept a unit. When you leave the field, 
 
 Math takes + - * / and brackets; a number with no unit is in the current units when it's added or subtracted, and a plain factor when it multiplies or divides. A dash with no spaces is a mixed number (`1-1/2` is 1.5); with spaces it subtracts (`1 - 1/2` is 0.5). Feeds are always per minute, so per-second entries are multiplied by 60, and `/m` means per minute. A number with no unit is taken to be in the current units already. Text that can't be read is left as typed, and the field says it must be a number. Counts, angles, RPM, and percentages are plain numbers.
 
+**- and + buttons:** every number field has - and + buttons for the touch screen. A tap goes to the next whole step in the units shown (4.3 + 1 is 5), and holding repeats faster; they stop at the field's limits, and Tab skips them. The step suits the field:
+
+| Field | Metric | Imperial |
+| --- | --- | --- |
+| Sizes, spacings, insets | 1 mm | 1/16" |
+| Total Depth, Bit Diameter, Corner Radius, chamfer sizes | 0.5 mm | 1/32" |
+| Depth of Cut, Tab Height, Chamfer Width, Peck Depth | 0.1 mm | 0.005" |
+| Feed and Plunge Rate | 100 mm/min | 5 in/min |
+| Spindle RPM | 1000 | 1000 |
+| Stepover (%) | 5 | 5 |
+| Total Angle, Sweep | 15° | 15° |
+| Dwell (s), keyhole Slot Ratio | 0.1 | 0.1 |
+| Counts, other angles, star and Concentric Copies ratios (%) | 1 | 1 |
+
 **Arrow keys:** with a keyboard, Up / Down Arrow steps any number field, in the units shown. Unit text such as `1/4"` is converted first, so Up turns it into 7.35 in metric. Count fields always step by at least 1, and a step below a field's minimum stops at it if it's a whole number, so Down from 1 mm never lands on an odd minimum like 0.1 mm.
 
 | Keys | Step |
