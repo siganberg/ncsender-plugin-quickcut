@@ -1,8 +1,8 @@
 ## What's Changed
 
 ### ✨ New Features
-- Pattern Angle: the Stock button offers the stock's Long side and Short side from Spoilboard Toolbox, with the side the pattern's longer way should follow listed first. Picking one fills Angle and turns Rotate shapes on. An older Spoilboard Toolbox still gets the single button
+- − and + buttons on every number field, for the touch screen. A press steps to the next whole step in the units shown (a size by 1 mm or 1/16", a depth by 0.5 mm or 1/32", a depth of cut by 0.1 mm or 0.005", feeds by 100 mm/min or 5 in/min, RPM by 1000); holding repeats faster. A finger scroll that starts on a button doesn't change the value, and − leaves a blank Existing Depth (through) blank. The Up / Down arrow keys still step as before
+- In landscape QuickCut fills the whole window, and on a wide screen the settings column grows with it instead of all the room going to the preview. Portrait keeps the Settings size
 
-### 🐛 Bug Fixes
-- Hops between cuts stay under Safe Z and the top of Z travel. With Z0 set close under them (stock near the top of Z), the 5 mm hop went past the soft limit and the machine stopped with ALARM:2. Hops are lowered only for the loaded tool, since another tool's length isn't known until it's loaded; the note beside Generate says when hops are lowered (mind clamps and screws), or when there's no room
-- Programs are plain ASCII: header comments said 0° and Circle × 15, which some controllers and senders mishandle. They now say 0 deg and Circle x 15, and accented letters in a tool name lose their accents
+### 🔧 Improvements
+- Field layouts reworked for the buttons: insets X over Y, the Chamfer card two fields per row, equal-width rows
