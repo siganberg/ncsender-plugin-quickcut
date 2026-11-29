@@ -5,8 +5,19 @@
   .plugin-dialog-header { display: none !important; }
   .plugin-dialog-content { padding: 0 !important; }
 
-  /* Same size as Settings: 24 px clear all round, landscape and portrait. */
+  /* Portrait: the same size as Settings, 24 px clear all round. Landscape:
+     the whole window, edge to edge, no rounded corners or shadow. */
   .plugin-dialog-container:has(.qc-wrapper) { max-height: none !important; max-width: none !important; }
+  @media (orientation: landscape) {
+    .plugin-dialog-container:has(.qc-wrapper) { border-radius: 0 !important; box-shadow: none !important; }
+    .qc-wrapper { width: 100vw !important; height: 100vh !important; border-radius: 0 !important; }
+  }
+  /* Landscape, wide: the settings column grows with the window, about 1 to
+     2 against the preview, rather than all the room going to the preview. */
+  @media (orientation: landscape) and (min-width: 1200px) {
+    .qc-cut-layout, .qc-drl-layout { grid-template-columns: minmax(380px, 0.5fr) minmax(0, 1fr) !important; }
+    .qc-shp-layout { grid-template-columns: minmax(400px, 0.5fr) minmax(0, 1fr) !important; }
+  }
   .qc-wrapper {
     /* One spacing step between sections: title to header cards, header
        cards to the header's edge, header to the first card, and card to
