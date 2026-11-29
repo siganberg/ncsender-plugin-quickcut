@@ -6122,7 +6122,12 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       var step = evt.ctrlKey || evt.metaKey ? 0.001 : (evt.shiftKey ? 10 : (evt.altKey ? 0.1 : 1));
       var rules = validationRules()[el.id] || {};
       // A ratio's own limits (its field's rules are the length's).
-      if (boxed && !unitKind && el.type !== 'number') rules = { min: stepOf(el, state.isImperial).min };
+      if (boxed && !unitKind && el.type !== 'number') {
+        var own = stepOf(el, state.isImperial);
+        rules = { min: own.min };
+        // Plain steps by the field's own (0.1 for a slot ratio), x10 with Shift.
+        if (!(evt.ctrlKey || evt.metaKey || evt.altKey)) step = own.step * (evt.shiftKey ? 10 : 1);
+      }
       if (rules.integer) step = Math.max(1, step);
       var next = current + (evt.key === 'ArrowUp' ? step : -step);
       // Below the minimum: stop at it only when it's a whole number
@@ -6181,6 +6186,10 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     return limits(1);
   }
   var steppers = null, stepping = null;
+  // - on a blank that means something (Existing Depth: through).
+  function keepBlank(b, el) {
+    return b === b.parentNode.firstElementChild && !el.value.trim() && !!(stepRules()[el.id] || {}).blankOk;
+  }
   function wireStepButtons() {
     // A press counts as typed by hand (feeds no longer follow the
     // material, a pen's feed is remembered...), as the arrows do; the
@@ -6192,26 +6201,30 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       var b = e.target.closest && e.target.closest('.nc-step-btn');
       if (b) refreshSteppers();
       stepping = b && !b.disabled && e.button === 0 ? b.parentNode.querySelector('input') : null;
+      // A blank that means something (Existing Depth: through) isn't
+      // turned into the minimum by a stray -.
+      if (stepping && keepBlank(b, stepping)) { stepping = null; e.stopPropagation(); e.preventDefault(); }
     }, true);
+    // A touch that became a scroll: the library puts the value back and
+    // fires no change; the press never happened.
+    ROOT.addEventListener('pointercancel', function() { stepping = null; }, true);
     ROOT.addEventListener('click', function(e) {
       var b = e.detail === 0 && e.target.closest && e.target.closest('.nc-step-btn');
-      if (b && !b.disabled) stepping = b.parentNode.querySelector('input');
+      if (!b || b.disabled) return;
+      stepping = b.parentNode.querySelector('input');
+      if (keepBlank(b, stepping)) { stepping = null; e.stopPropagation(); e.preventDefault(); }
     }, true);
-    ROOT.addEventListener('input', function(e) { if (!e.isTrusted && e.target === stepping) noteHandEdit(stepping); });
-    // The end of a press: the field never had focus, so it's checked here
-    // (else a bad value stays unflagged and is saved), and saved: a press
-    // that ends off the button brings no click for watchAutosave.
+    // The end of a press (the library's change; none after a scroll): a
+    // hand edit, as the arrows' (feeds no longer follow the material...);
+    // the field never had focus, so it's checked here (else a bad value
+    // stays unflagged and is saved), and saved: a press that ends off the
+    // button brings no click for watchAutosave.
     ROOT.addEventListener('change', function(e) {
       if (e.target !== stepping) return;
       stepping = null;
+      noteHandEdit(e.target);
       recheckField(e.target.id);
       autosaveSoon();
-    });
-    // The buttons are named after the field ("Increase Diameter"), not its id.
-    ROOT.querySelectorAll('input.qc-input:not([aria-label])').forEach(function(el) {
-      var l = el.id && ROOT.querySelector('label[for="' + el.id + '"]');
-      var t = l && l.textContent.replace(/\s+/g, ' ').trim();
-      if (t) el.setAttribute('aria-label', t);
     });
     steppers = NcUnitInput.wireSteppers(ROOT, {
       // A ratio field has no data-unit at first: named here.
@@ -6219,9 +6232,21 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       imperial: function() { return state.isImperial; },
       stepOf: stepOf
     });
+    nameStepButtons();
   }
   // After a value, limit or disabled state changes from code.
-  function refreshSteppers() { if (steppers) steppers.refresh(); }
+  // The buttons are named after the field as it reads now ("Increase X
+  // Extent"), as the Help names its tips; labels change with menus and kinds.
+  function nameStepButtons() {
+    ROOT.querySelectorAll('.nc-step').forEach(function(box) {
+      var el = box.querySelector('input'), name = helpTipName(el, '');
+      if (!name || / switch$/.test(name)) return;
+      var btns = box.querySelectorAll('.nc-step-btn');
+      btns[0].setAttribute('aria-label', 'Decrease ' + name);
+      btns[1].setAttribute('aria-label', 'Increase ' + name);
+    });
+  }
+  function refreshSteppers() { if (steppers) { steppers.refresh(); nameStepButtons(); } }
 
   function mmToDisplay(mm)  { return state.isImperial ? mm * MM_TO_INCH : mm; }
   // Inches back to mm: the shortest mm number that shows as the same
