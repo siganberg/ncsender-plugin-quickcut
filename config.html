@@ -6095,13 +6095,15 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       if (evt.key !== 'ArrowUp' && evt.key !== 'ArrowDown') return;
       var el = evt.target;
       if (!el || el.tagName !== 'INPUT' || el.disabled || el.readOnly) return;
-      var unitKind = el.getAttribute('data-unit');
-      if (!unitKind && el.type !== 'number') return;
+      var unitKind = el.getAttribute('data-unit'), boxed = el.parentNode && el.parentNode.classList.contains('nc-step');
+      if (!unitKind && el.type !== 'number' && !boxed) return;
       evt.stopPropagation();
       var current = unitKind ? parseUnitValue(el.value, state.isImperial, unitKind) : parseFloat(el.value);
       if (current == null || !isFinite(current)) current = 0;
       var step = evt.ctrlKey || evt.metaKey ? 0.001 : (evt.shiftKey ? 10 : (evt.altKey ? 0.1 : 1));
       var rules = validationRules()[el.id] || {};
+      // A ratio's own limits (its field's rules are the length's).
+      if (boxed && !unitKind && el.type !== 'number') rules = { min: stepOf(el, state.isImperial).min };
       if (rules.integer) step = Math.max(1, step);
       var next = current + (evt.key === 'ArrowUp' ? step : -step);
       // Below the minimum: stop at it only when it's a whole number
@@ -6129,8 +6131,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // field: a size by 1 mm or 1/16", a depth by 0.5 mm or 1/32", a depth of
   // cut or tab height by 0.1 mm or 0.005". Limits are the fields' own
   // (validationRules).
-  var STEP_FINE = /^qc-([a-z]+-step|[a-z]+-tabs-height|chamfer-width|drl-peck)$/;
-  var STEP_HALF = /^qc-(bit|[a-z]+-depth|[a-z]+-corner|chamfer-[a-z-]+|plan-start-thickness)$/;
+  var STEP_FINE = /^qc-([a-z]+-step|[a-z]+-tabs-height|chamfer-width)$/;
+  var STEP_HALF = /^qc-(bit|[a-z]+-depth|[a-z]+-corner|chamfer-[a-z-]+|plan-start-thickness|drl-peck|join-width)$/;
   // The rules once per tick: the library asks for every box on each input event.
   var stepRulesCache = null;
   function stepRules() {
@@ -6170,14 +6172,28 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     ROOT.addEventListener('pointerdown', function(e) {
       var b = e.target.closest && e.target.closest('.nc-step-btn');
       if (b) refreshSteppers();
-      stepping = b && !b.disabled ? b.parentNode.querySelector('input') : null;
+      stepping = b && !b.disabled && e.button === 0 ? b.parentNode.querySelector('input') : null;
     }, true);
     ROOT.addEventListener('click', function(e) {
       var b = e.detail === 0 && e.target.closest && e.target.closest('.nc-step-btn');
       if (b && !b.disabled) stepping = b.parentNode.querySelector('input');
     }, true);
     ROOT.addEventListener('input', function(e) { if (!e.isTrusted && e.target === stepping) noteHandEdit(stepping); });
-    ROOT.addEventListener('change', function(e) { if (e.target === stepping) stepping = null; });
+    // The end of a press: the field never had focus, so it's checked here
+    // (else a bad value stays unflagged and is saved), and saved: a press
+    // that ends off the button brings no click for watchAutosave.
+    ROOT.addEventListener('change', function(e) {
+      if (e.target !== stepping) return;
+      stepping = null;
+      recheckField(e.target.id);
+      autosaveSoon();
+    });
+    // The buttons are named after the field ("Increase Diameter"), not its id.
+    ROOT.querySelectorAll('input.qc-input:not([aria-label])').forEach(function(el) {
+      var l = el.id && ROOT.querySelector('label[for="' + el.id + '"]');
+      var t = l && l.textContent.replace(/\s+/g, ' ').trim();
+      if (t) el.setAttribute('aria-label', t);
+    });
     steppers = NcUnitInput.wireSteppers(ROOT, {
       // A ratio field has no data-unit at first: named here.
       selector: '.qc-input[data-unit], input.qc-input[type="number"], #qc-poly-inner, #qc-key-length, input.qc-input[id$="-concentric-step"]',
@@ -11420,7 +11436,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         '<div class="qc-seg qc-seg--2 qc-inset-seg" role="radiogroup" aria-label="Offset to"><button type="button" role="radio" data-to="edge">To edge</button><button type="button" role="radio" data-to="center">To center</button></div>';
       field.insertBefore(head, inputs);
       var wrap = function(input, axis) {
-        var w = document.createElement('label'); w.className = 'qc-inset-ax';
+        // Not a label: the first control in it is now the - button.
+        var w = document.createElement('span'); w.className = 'qc-inset-ax';
         w.innerHTML = '<em>' + axis + '</em>';
         input.parentNode.insertBefore(w, input); w.appendChild(input);
         return w;

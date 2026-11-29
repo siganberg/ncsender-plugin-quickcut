@@ -338,8 +338,8 @@ Math takes + - * / and brackets; a number with no unit is in the current units w
 | Field | Metric | Imperial |
 | --- | --- | --- |
 | Sizes, spacings, insets | 1 mm | 1/16" |
-| Total Depth, Bit Diameter, Corner Radius, chamfer sizes | 0.5 mm | 1/32" |
-| Depth of Cut, Tab Height, Chamfer Width, Peck Depth | 0.1 mm | 0.005" |
+| Total Depth, Bit Diameter, Corner Radius, Peck Depth, Trim Width, chamfer sizes | 0.5 mm | 1/32" |
+| Depth of Cut, Tab Height, Chamfer Width | 0.1 mm | 0.005" |
 | Feed and Plunge Rate | 100 mm/min | 5 in/min |
 | Spindle RPM | 1000 | 1000 |
 | Stepover (%) | 5 | 5 |
