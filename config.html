@@ -5286,6 +5286,11 @@
       var slotProblem = slotShapeProblem();
       if (slotProblem && slotProblem.field === id) return slotProblem.message;
     }
+    // So does a shape with nothing to cut (no bigger than the bit).
+    if (/^qc-(circ-diameter|poly-diameter|rect-width|rect-height)$/.test(id)) {
+      var sizeProblem = shapeSizeProblem();
+      if (sizeProblem && sizeProblem.field === id) return sizeProblem.message;
+    }
 
     // A triangle's sides must meet: the longest shorter than the other
     // two together. Given by its base angles, they must leave the peak one.
@@ -12505,6 +12510,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     }
     var slot = state.currentTab === 'slot' && slotShapeProblem();
     if (slot && !counted[slot.field]) list.push({ id: slot.field, msg: slot.message });
+    var size = shapeSizeProblem();
+    if (size && !counted[size.field]) list.push({ id: size.field, msg: size.message });
     var tab = chamferTab(), chamfer = null;
     if (tab && $('qc-chamfer-enable').checked && !Object.keys(counted).length) {
       var p = readChamferShapeForm(tab);
@@ -16310,6 +16317,30 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       field = 'qc-slt-width';
     }
     return problem ? { field: field, message: problem.charAt(0).toUpperCase() + problem.slice(1) } : null;
+  }
+
+  // A Circle, Polygon/Star or Rectangle kind with nothing to cut (an
+  // inside cut no bigger than the bit) as { field, message }, or null: its
+  // program would hold only a WARNING comment, so it's refused at the size
+  // field, as Slot's. Not while chamfering (the Tool card's bit is the V-bit).
+  var SHAPE_SIZE_TABS = {
+    circle: [function() { return readCircleForm(); }, 'qc-circ-diameter'],
+    polygon: [function() { return readPolygonForm(); }, 'qc-poly-diameter'],
+    rectangle: [function() { return readRectangleForm(); }, null]
+  };
+  function shapeSizeProblem() {
+    var tab = SHAPE_SIZE_TABS[state.currentTab];
+    if (!tab || state.chamferMode || $('qc-chamfer-enable').checked) return null;
+    var params, empty;
+    try {
+      params = tab[0]();
+      empty = makeQuickCutGenerator(state.isImperial).nothingToCut(state.currentTab, params);
+    } catch (e) { return null; }
+    if (!empty) return null;
+    var field = tab[1] || (params.kind === 'rectangle' && params.height < params.width ? 'qc-rect-height' : 'qc-rect-width');
+    return { field: field, message: state.currentTab === 'circle'
+      ? 'The hole is no bigger than the bit, so there’s nothing to cut; use Drill for a hole the bit’s size'
+      : 'Too small for the bit on an inside cut, so there’s nothing to cut' };
   }
 
   function wireSlotForm() {
@@ -21955,7 +21986,34 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       return problems;
     }
 
+    // True when the shape leaves the bit nothing to cut (an inner cut no
+    // bigger than the bit), the cases where its program holds only a WARNING
+    // comment. The same tests as the generators; the dialog refuses it at the
+    // size field first.
+    function nothingToCut(shape, params) {
+      if (params.chamfer && params.chamfer.width > 0) return false;
+      if (shape === 'circle') return computeCircleGeom(params).pathRadius <= 0;
+      if (shape === 'polygon') {
+        if (params.kind === 'star') {
+          var r = params.bitDiameter / 2;
+          var valid = params.innerDiameter > 0 && params.innerDiameter < params.diameter;
+          return valid && !starOutline(params, params.cutType === 'outer' ? r : -r);
+        }
+        return computePolygonGeom(params).pathRadius <= 0;
+      }
+      if (shape === 'rectangle') {
+        if (params.triangle || isSmoothKind(params) || isTrapezoid(params)) {
+        // A shape that isn't one (no rise, sides that don't meet) is its own problem.
+        return !convexShapeProblem(params) && !computeTrapezoidGeom(params).segs;
+      }
+        var g = computeRectangleGeom(params);
+        return g.halfW <= 0 || g.halfH <= 0;
+      }
+      return false;
+    }
+
     var api = {
+      nothingToCut: nothingToCut,
       generateRectangleProgram: generateRectangleProgram,
       mergePrograms: mergePrograms,
       mergeProblems: mergeProblems,
