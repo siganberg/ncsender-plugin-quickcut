@@ -1,8 +1,5 @@
 ## What's Changed
 
-### ✨ New Features
-- − and + buttons on every number field, for the touch screen. A press steps to the next whole step in the units shown (a size by 1 mm or 1/16", a depth by 0.5 mm or 1/32", a depth of cut by 0.1 mm or 0.005", feeds by 100 mm/min or 5 in/min, RPM by 1000); holding repeats faster. A finger scroll that starts on a button doesn't change the value, and − leaves a blank Existing Depth (through) blank. The Up / Down arrow keys still step as before
-- In landscape QuickCut fills the whole window, and on a wide screen the settings column grows with it instead of all the room going to the preview. Portrait keeps the Settings size
-
-### 🔧 Improvements
-- Field layouts reworked for the buttons: insets X over Y, the Chamfer card two fields per row, equal-width rows
+### 🐛 Bug Fixes
+- A shape no bigger than the bit is caught at its size field instead of making an empty program. A Circle as wide as the bit (say a 4 mm pocket with a 4 mm bit) says to use Drill for a hole the bit's size; an inside Polygon, Star or Rectangle too small for the bit says there's nothing to cut. Generate waits until it's fixed
+- The side view on Circle, Polygon, Slot and Keyhole follows Total Depth, Depth of Cut and the tab height as you type, as Rectangle's did; before, it kept the old depth and pass count until the shape changed
