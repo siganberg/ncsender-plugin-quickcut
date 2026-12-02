@@ -55,3 +55,32 @@ test('the dialog refuses it at the size field', () => {
   assert.match(html, /nothingToCut\(state\.currentTab, params\)/);
   assert.match(html, /qc-\(circ-diameter\|poly-diameter\|rect-width\|rect-height\)/);
 });
+
+// cos(60 deg) is 0.5000000000000001: a triangle two bits across left a 2e-16
+// path radius, cut as a bit-sized hole, and Clearing with a corner radius threw.
+test('a polygon whose inner circle is the bit (or a hair over) is nothing to cut, and never throws', () => {
+  for (const imperial of [false, true]) {
+    const g = makeQuickCutGenerator(imperial);
+    for (const bit of imperial ? [0.125, 0.25, 0.5] : [3.175, 6, 6.35, 12.7]) {
+      for (const sides of [3, 4, 5, 6, 7, 8, 12]) {
+        for (const over of [0, 1e-12, 1e-9]) {
+          const diameter = 2 * (bit / 2 + over) / Math.cos(Math.PI / sides);
+          for (const cutType of ['inner', 'clearing']) for (const cornerRadius of [0, bit / 16, bit / 8]) {
+            const p = { ...base, bitDiameter: bit, diameter, sides, cutType, cornerRadius };
+            assert.equal(g.nothingToCut('polygon', p), true, JSON.stringify(p));
+            let out;
+            assert.doesNotThrow(() => { out = g.generatePolygonProgram(p); }, JSON.stringify(p));
+            assert.match(out, /nothing to cut/);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('the dialog: no size check on a star (Inner Diameter has it), the short side flagged, hidden fields not counted', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'config.html'), 'utf8');
+  assert.match(html, /state\.currentTab === 'polygon' && polyKind\(\) === 'star'\) return null;/);
+  assert.match(html, /params\.height < narrowest \? 'qc-rect-height' : 'qc-rect-width'/);
+  assert.match(html, /sizeEl\.offsetParent !== null\) list\.push\(\{ id: size\.field/);
+});
