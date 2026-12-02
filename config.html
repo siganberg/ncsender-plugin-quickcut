@@ -11265,6 +11265,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     $('qc-circ-pattern-style').addEventListener('change', function() { updatePatternVisibility('circ'); });
     $('qc-circ-pattern-angle').addEventListener('input', function() { updatePatternAngleLabels('circ'); });
     $('qc-circ-diameter').addEventListener('input', updateCirclePreview);
+    // The side view shows Total Depth, Depth of Cut and the tabs' height.
+    ['qc-circ-depth', 'qc-circ-step', 'qc-circ-tabs-height'].forEach(function(id) { $(id).addEventListener('input', updateCirclePreview); });
     // Tap a box corner, a quadrant point or the center to make it the Origin.
     var circSvg = $('qc-circ-preview');
     circSvg.addEventListener('click', function(ev) {
@@ -15411,6 +15413,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   function wireKeyholeForm() {
     $('qc-key-length').addEventListener('input', updateKeyholePreview);
     $('qc-key-start-angle').addEventListener('input', updateKeyholePreview);
+    // The side view shows the depth.
+    $('qc-key-depth').addEventListener('input', updateKeyholePreview);
     wirePreviewAngleDrag('qc-key-preview', 'qc-key-start-angle', true, function(pt) {
       pickPreviewNode(keyPreviewNodes, 'qc-key-origin', pt, updateKeyholePreview);
     }, null, snapMiterAngle);
@@ -15942,6 +15946,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   function wirePolygonForm() {
     $('qc-poly-kind').addEventListener('change', function() { showPolyKind(true); updatePolygonPreview(); kindPicked('polygon'); });
     $('qc-poly-inner').addEventListener('input', updatePolygonPreview);
+    // The side view shows Total Depth, Depth of Cut and the tabs' height.
+    ['qc-poly-depth', 'qc-poly-step', 'qc-poly-tabs-height'].forEach(function(id) { $(id).addEventListener('input', updatePolygonPreview); });
     // Switching Inner Diameter / Inner Ratio / Classic Star converts the
     // number, so the star stays the same (Classic sets its own).
     var innerMode = $('qc-poly-inner-mode');
@@ -16374,6 +16380,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
      'qc-slt-chord', 'qc-slt-rise', 'qc-slt-bulge'].forEach(function(id) {
       $(id).addEventListener('input', updateSlotPreview);
     });
+    // The side view shows Total Depth, Depth of Cut and the tabs' height.
+    ['qc-slt-depth', 'qc-slt-step', 'qc-slt-tabs-height'].forEach(function(id) { $(id).addEventListener('input', updateSlotPreview); });
     ['qc-slt-type', 'qc-slt-arc-mode', 'qc-slt-cut-type'].forEach(function(id) {
       $(id).addEventListener('change', updateSlotPreview);
     });
