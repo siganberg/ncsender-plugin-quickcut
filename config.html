@@ -4351,6 +4351,7 @@
     wireCutterForm();
     wirePolygonForm();
     wireSlotForm();
+    wireShapeSizeRecheck();
     wireKeyholeForm();
     wireDrillForm();
     wireHoldingTabs('rect', updateRectanglePreview);
@@ -5285,6 +5286,11 @@
     if (/^qc-slt-(width|length|radius|sweep|chord|rise)$/.test(id)) {
       var slotProblem = slotShapeProblem();
       if (slotProblem && slotProblem.field === id) return slotProblem.message;
+    }
+    // So does a shape with nothing to cut (no bigger than the bit).
+    if (/^qc-(circ-diameter|poly-diameter|rect-width|rect-height)$/.test(id)) {
+      var sizeProblem = shapeSizeProblem();
+      if (sizeProblem && sizeProblem.field === id) return sizeProblem.message;
     }
 
     // A triangle's sides must meet: the longest shorter than the other
@@ -12505,6 +12511,9 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     }
     var slot = state.currentTab === 'slot' && slotShapeProblem();
     if (slot && !counted[slot.field]) list.push({ id: slot.field, msg: slot.message });
+    var size = shapeSizeProblem();
+    var sizeEl = size && document.getElementById(size.field);
+    if (size && !counted[size.field] && sizeEl && sizeEl.offsetParent !== null) list.push({ id: size.field, msg: size.message });
     var tab = chamferTab(), chamfer = null;
     if (tab && $('qc-chamfer-enable').checked && !Object.keys(counted).length) {
       var p = readChamferShapeForm(tab);
@@ -16312,6 +16321,54 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     return problem ? { field: field, message: problem.charAt(0).toUpperCase() + problem.slice(1) } : null;
   }
 
+  // A Circle, Polygon/Star or Rectangle kind with nothing to cut (an
+  // inside cut no bigger than the bit) as { field, message }, or null: its
+  // program would hold only a WARNING comment, so it's refused at the size
+  // field, as Slot's. Not while chamfering (the Tool card's bit is the V-bit).
+  var SHAPE_SIZE_TABS = {
+    circle: [function() { return readCircleForm(); }, 'qc-circ-diameter'],
+    polygon: [function() { return readPolygonForm(); }, 'qc-poly-diameter'],
+    rectangle: [function() { return readRectangleForm(); }, null]
+  };
+  // Asked three times a run-note update (two fields, then the footer): the
+  // geometry once per set of values.
+  var shapeSizeCache = { key: null, empty: false };
+  function shapeSizeProblem() {
+    var tab = SHAPE_SIZE_TABS[state.currentTab];
+    if (!tab || state.chamferMode || $('qc-chamfer-enable').checked) return null;
+    // A star too small for the bit is refused at Inner Diameter already.
+    if (state.currentTab === 'polygon' && polyKind() === 'star') return null;
+    var params, empty;
+    try {
+      params = tab[0]();
+      var key = state.currentTab + (state.isImperial ? ' in ' : ' mm ') + JSON.stringify(params);
+      if (shapeSizeCache.key !== key) {
+        shapeSizeCache = { key: key, empty: makeQuickCutGenerator(state.isImperial).nothingToCut(state.currentTab, params) };
+      }
+      empty = shapeSizeCache.empty;
+    } catch (e) { return null; }
+    if (!empty) return null;
+    // Rectangle kinds: Height when it's the short side (a triangle's Base is Width).
+    var narrowest = params.triangle ? Infinity : Math.min(params.width, Number(params.topWidth) > 0 ? Number(params.topWidth) : params.width);
+    var field = tab[1] || (params.height < narrowest ? 'qc-rect-height' : 'qc-rect-width');
+    return { field: field, message: state.currentTab === 'circle'
+      ? 'The hole is no bigger than the bit, so there’s nothing to cut; use Drill for a hole the bit’s size'
+      : 'Too small for the bit on an inside cut, so there’s nothing to cut' };
+  }
+  // The bit or the cut type can make it fit (or not): recheck a size field
+  // already flagged, as typing in it would.
+  function wireShapeSizeRecheck() {
+    var ids = ['qc-circ-diameter', 'qc-poly-diameter', 'qc-rect-width', 'qc-rect-height'];
+    var recheck = function() {
+      ids.forEach(function(id) { if ($(id).classList.contains('qc-input-error')) recheckField(id); });
+    };
+    ['qc-bit', 'qc-circ-cut-type', 'qc-poly-cut-type', 'qc-rect-cut-type', 'qc-rect-kind', 'qc-poly-kind'].forEach(function(id) {
+      if (!$(id)) return;
+      $(id).addEventListener('input', recheck);
+      $(id).addEventListener('change', recheck);
+    });
+  }
+
   function wireSlotForm() {
     ['qc-slt-width', 'qc-slt-length', 'qc-slt-angle', 'qc-slt-radius', 'qc-slt-start', 'qc-slt-sweep',
      'qc-slt-chord', 'qc-slt-rise', 'qc-slt-bulge'].forEach(function(id) {
@@ -18532,7 +18589,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         extraComments: extras
       });
 
-      if (baseGeom.pathRadius <= 0) {
+      if (baseGeom.pathRadius <= NOTHING_EPS) {
         lines.push('(WARNING: circle smaller than tool diameter; nothing to cut)');
         lines.push.apply(lines, programFooter(params));
         return lines.join('\n');
@@ -19239,7 +19296,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         extraComments: extras
       });
 
-      if (baseGeom.pathRadius <= 0) {
+      if (baseGeom.pathRadius <= NOTHING_EPS) {
         lines.push('(WARNING: circle smaller than tool diameter; nothing to cut)');
         Array.prototype.push.apply(lines, programFooter(params));
         return lines.join('\n');
@@ -20152,7 +20209,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         extraComments: extras
       });
 
-      if (baseGeom.pathRadius <= 0) {
+      if (baseGeom.pathRadius <= NOTHING_EPS) {
         lines.push('(WARNING: polygon smaller than tool diameter; nothing to cut)');
         lines.push.apply(lines, programFooter(params));
         return lines.join('\n');
@@ -20264,7 +20321,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         extraComments: extras
       });
 
-      if (baseGeom.pathRadius <= 0) {
+      if (baseGeom.pathRadius <= NOTHING_EPS) {
         lines.push('(WARNING: polygon smaller than tool diameter; nothing to cut)');
         Array.prototype.push.apply(lines, programFooter(params));
         return lines.join('\n');
@@ -21955,7 +22012,40 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       return problems;
     }
 
+    // True when the shape leaves the bit nothing to cut (an inner cut no
+    // bigger than the bit), the cases where its program holds only a WARNING
+    // comment. The same tests as the generators; the dialog refuses it at the
+    // size field first.
+    // A path radius within this of 0 is nothing to cut: cos(60 deg) rounds a
+    // triangle two bits across to 2e-16, whose clearing rings then fail.
+    var NOTHING_EPS = 1e-6;
+
+    function nothingToCut(shape, params) {
+      if (params.chamfer && params.chamfer.width > 0) return false;
+      if (shape === 'circle') return computeCircleGeom(params).pathRadius <= NOTHING_EPS;
+      if (shape === 'polygon') {
+        if (params.kind === 'star') {
+          var r = params.bitDiameter / 2;
+          var valid = params.innerDiameter > 0 && params.innerDiameter < params.diameter;
+          return valid && !starOutline(params, params.cutType === 'outer' ? r : -r);
+        }
+        return computePolygonGeom(params).pathRadius <= NOTHING_EPS;
+      }
+      if (shape === 'rectangle') {
+        if (params.triangle || isSmoothKind(params) || isTrapezoid(params)) {
+        // A shape that isn't one (no rise, sides that don't meet) is its own problem.
+        // Clearing's offset is the inner cut's; its inset search is slow (each keystroke).
+        var inner = params.cutType === 'clearing' ? Object.assign({}, params, { cutType: 'inner' }) : params;
+        return !convexShapeProblem(params) && !computeTrapezoidGeom(inner).segs;
+      }
+        var g = computeRectangleGeom(params);
+        return g.halfW <= 0 || g.halfH <= 0;
+      }
+      return false;
+    }
+
     var api = {
+      nothingToCut: nothingToCut,
       generateRectangleProgram: generateRectangleProgram,
       mergePrograms: mergePrograms,
       mergeProblems: mergeProblems,
