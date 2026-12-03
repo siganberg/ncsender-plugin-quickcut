@@ -106,6 +106,7 @@ The **Origin** dots pick which point is X0 Y0: a corner, an edge midpoint, or th
 - A **negative** inset moves the cut that far *out* past the origin instead, e.g. to [round a stock corner](#round-a-stock-corner).
 - The **Inset** label is a menu. **Edge Inset** is to the edge of the cut; **Center Inset** is to the copies' centers instead, e.g. the first of a row of holes 10 mm in from the corner whatever the bit (Drill starts on Center Inset). The **XY** choices split it into two boxes, X for a left or right origin point and Y for a front or back one. Switching converts the numbers so nothing moves.
 - The previews show it as a short dashed dimension from the crosshair to the cut. The program header notes it: `Origin: front-left, inset 10mm`, or `inset X 10mm, Y 4mm`, with `to centers` for Center Inset.
+- Circle also has **Shift** (the third choice of Offset from origin): the origin point lands at X, Y from X0 Y0, +X to the right and +Y to the back, from any origin point. It is the one that works from the **center**: Shift X 30, Y 10 with the center dot cuts the circle centered at X30 Y10. From a corner it matches Inset with signs: front-left Shift 10, 10 is Inset 10. The header notes `shifted X 30mm Y 10mm`. An Inset saved under a center origin stays unused.
 
 With a pattern, the inset applies to the box around all the copies, so a grid of holes can start a set margin in from the stock's edges.
 
