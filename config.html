@@ -1805,6 +1805,8 @@
   .qc-seg--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .qc-seg button { -webkit-appearance: none; appearance: none; min-height: 36px; padding: 0 6px !important; border: 0 !important; border-radius: 7px !important; background: transparent !important; color: var(--color-text-secondary) !important; font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .qc-seg button.on { background: var(--color-accent) !important; color: #fff !important; }
+  /* Off: faded, no hand, and ncSender's hover fade doesn't make it look live. */
+  .qc-seg button:disabled, .qc-seg button:disabled:hover { opacity: 0.35 !important; cursor: not-allowed !important; }
   /* Figures in the 3D probe calibration style. */
   .qc-cut-fig text { font-family: inherit; }
   .qc-fig-edge { stroke: color-mix(in srgb, var(--color-text-primary) 28%, transparent); stroke-width: 1; }
