@@ -2163,14 +2163,14 @@
   .qc-shp-big .qc-shp-dim { stroke: var(--color-accent); stroke-width: 0.45; fill: none; }
   .qc-shp-big .qc-shp-ext, .qc-drl-big .qc-shp-ext { stroke: var(--color-text-secondary); stroke-width: 0.25; opacity: 0.7; }
   /* A pattern measure that ends at a copy's center marks the center. */
-  /* Dimensions in lanes (layoutDims): the pattern's accent, the shape's
-     sizes and X0 Y0's offsets grey; the copies measured outlined; a
-     focused pattern field's measure stands out. */
+  /* Dimensions in lanes (layoutDims): the shape's sizes and X0 Y0's
+     offsets accent, the pattern's grey with the copies measured outlined;
+     a focused pattern field's measure stands out. */
   .qc-dims :is(.qc-shp-dim, .qc-drl-dim, .qc-shape-dim-line).qc-dim-muted { stroke: var(--color-text-secondary); }
   .qc-dims .qc-dim-muted-fill { fill: var(--color-text-secondary); }
   .qc-dims .qc-fig-pill.qc-dim-pill-muted { stroke: var(--color-text-secondary); }
-  .qc-dims .qc-pat-dim-cross { stroke: var(--color-accent); stroke-width: calc(0.4px * var(--qc-ts, 1)); }
-  .qc-dims .qc-dim-hl-copy { fill: none; stroke: var(--color-accent); stroke-width: calc(0.7px * var(--qc-ts, 1)); pointer-events: none; }
+  .qc-dims .qc-pat-dim-cross { stroke: var(--color-text-secondary); stroke-width: calc(0.4px * var(--qc-ts, 1)); }
+  .qc-dims .qc-dim-hl-copy { fill: none; stroke: var(--color-text-secondary); stroke-width: calc(0.7px * var(--qc-ts, 1)); pointer-events: none; }
   .qc-dims .qc-dim { transition: opacity 0.15s; }
   svg[data-dim-focus="x"] .qc-dims .qc-dim:not([data-axis="x"]),
   svg[data-dim-focus="y"] .qc-dims .qc-dim:not([data-axis="y"]) { opacity: 0.25; }
@@ -15724,8 +15724,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // and X0 Y0 on its side, lanes stacked outward, lines down to the points
   // measured; the value upright in a pill on its line, or past its end
   // with the arrows coming in when the line is too short for it. The
-  // pattern's in the accent colour with its copies outlined, the shape's
-  // sizes and the offsets grey. `o`: { text, line (classes), pts (view
+  // shape's sizes and the offsets in the accent colour, the pattern's
+  // grey with its copies outlined. `o`: { text, line (classes), pts (view
   // points the lanes stay clear of; r: a circle's), origin (X0 Y0), hl(i) (copy i's
   // outline), cap (the caption, moved down under them) }. The view grows
   // to show them as drawn; a zoom lays them out again in the same box.
@@ -15794,7 +15794,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     }).join('') + '</defs>';
     var pills = [];
     specs.forEach(function(sp, i) {
-      var n = sp.n, z = sizes[i], L = place[i], muted = sp.kind !== 'pat';
+      var n = sp.n, z = sizes[i], L = place[i], muted = sp.kind === 'pat';
       var A = P(sp.a, n, L - dot(sp.a, n)), B = P(sp.b, n, L - dot(sp.b, n));
       var mk = 'url(#' + id + (muted ? 'm' : 'a') + ')', cls = o.line + (muted ? ' qc-dim-muted' : '');
       var part = '';
