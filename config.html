@@ -6177,10 +6177,28 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   }
   var roundInches = NcUnitInput.roundInches;
 
+  // Offsets and turns, where 0 means none: Inset / Shift, Pattern Angle,
+  // the circular pattern's Start Angle, a shape's own turn. Left blank,
+  // they read 0 rather than an error. Sizes, depths, feeds, spacings and
+  // V or tip angles stay errors when blank: 0 would be a bad cut there.
+  function zeroWhenBlank(id) {
+    return /^qc-(circ|rect|poly|slt|key|drl)-(inset|inset-y|pattern-angle|pattern-start-angle|start-angle)$/.test(id)
+      || id === 'qc-slt-angle';
+  }
+  function fillBlankZero(el) {
+    if (!el.id || !zeroWhenBlank(el.id) || el.disabled || el.readOnly || String(el.value).trim()) return false;
+    el.value = '0';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }
+
   function wireUnitFields() {
     function onBlur(evt) {
       if (!rootAlive()) { document.removeEventListener('blur', onBlur, true); return; }
       var el = evt.target;
+      // Before the field's own blur check, so a blank offset isn't flagged.
+      if (el && el.id && ROOT.contains(el) && fillBlankZero(el)) return;
       if (el && el.getAttribute && el.getAttribute('data-unit') && ROOT.contains(el)) normalizeUnitField(el);
     }
     document.addEventListener('blur', onBlur, true);
