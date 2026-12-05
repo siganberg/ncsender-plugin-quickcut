@@ -10631,7 +10631,12 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     $('qc-rect-pattern-body').addEventListener('input', updateRectanglePreview);
     $('qc-rect-pattern-body').addEventListener('change', updateRectanglePreview);
     $('qc-rect-pattern-angle').addEventListener('input', function() { updatePatternAngleLabels('rect'); });
-    wirePreviewAngleDrag('qc-rect-preview', 'qc-rect-start-angle', true, null, null, snapMiterAngle);
+    // Tap a corner, an edge's middle or the center (a kind's own corners)
+    // to make it the Origin; a drag still turns the shape.
+    wirePreviewAngleDrag('qc-rect-preview', 'qc-rect-start-angle', true, function(pt) {
+      pickPreviewNode(rectPreviewNodes, 'qc-rect-origin', pt, updateRectanglePreview);
+    }, null, snapMiterAngle);
+    wirePickCursor($('qc-rect-preview'), function(pt) { return !!nearestPreviewNode(rectPreviewNodes, pt); });
     ['qc-rect-width', 'qc-rect-height', 'qc-rect-top-width', 'qc-rect-corner', 'qc-rect-start-angle'].forEach(function(id) {
       $(id).addEventListener('input', updateRectanglePreview);
     });
