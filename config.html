@@ -4288,7 +4288,7 @@
         state.machineLimitYmm = parseFloat(fwSettings['131'].value) || 0;
       }
       var env = machineEnvelope(fwSettings);
-      if (env) {
+      if (env && env.x && env.y) {
         state.machineMinXmm = env.x.min; state.machineMinYmm = env.y.min;
         state.machineLimitXmm = env.x.max - env.x.min; state.machineLimitYmm = env.y.max - env.y.min;
       }
@@ -6513,8 +6513,9 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // end grblHAL leaves at a switch (both ends; only the far one when the
   // origin is set at home), so moves stay clear of the switches: a path to
   // the travel's edge stops with a soft limit alarm there. { x, y, z } of
-  // { min, max } (z null without $132). Unknown (no grblHAL $22 names, or
-  // homing off, when machine zero is wherever it powered up): null.
+  // { min, max }, each null without its travel ($130-$132). Unknown (no
+  // grblHAL $22 names, or homing off, when machine zero is wherever it
+  // powered up): null.
   function machineEnvelope(fw) {
     var cycle = fw && fw['22'], dir = fw && fw['23'];
     if (!cycle || !dir) return null;
@@ -6530,8 +6531,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       else r = toMin & b ? { min: 0, max: t - pull } : { min: pull - t, max: 0 };
       return r.max > r.min ? r : null;
     };
-    var x = axis('130', 1), y = axis('131', 2);
-    return x && y ? { x: x, y: y, z: axis('132', 4) } : null;
+    return { x: axis('130', 1), y: axis('131', 2), z: axis('132', 4) };
   }
 
   // The highest Z, in work mm, a program may reach: Safe Z or the top of Z
@@ -12781,8 +12781,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     if (!params || params.mode !== 'wasteboard') return '';
     if (state.machineMinXmm == null) return 'QuickCut can\u2019t tell where this machine\u2019s travel is from its settings: X0 Y0 must be exactly ' +
       'at the front-left corner of the travel, or the path runs past the machine\u2019s limits';
-    if (!state.wco) return 'Home the machine so QuickCut can check where X0 Y0 is. Until then X0 Y0 must be exactly at machine X ' +
-      roundDisplay(mmToDisplay(state.machineMinXmm)) + ' Y ' + roundDisplay(mmToDisplay(state.machineMinYmm)) + ', or the path runs past the machine\u2019s limits';
+    if (!state.wco) return 'Home the machine so QuickCut can check where X0 Y0 is. Until then X0 Y0 must be exactly at the front-left corner ' +
+      'of the travel, or the path runs past the machine\u2019s limits';
     return '';
   }
   // ncSender Pro won't start a program whose path, as drawn, starts in a
