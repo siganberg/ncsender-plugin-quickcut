@@ -8999,9 +8999,10 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   }
 
   // The big top views (each shape's, Drill's): what the X / Y menus set,
-  // drawn over the copies so it shows where it starts and stops, with the
-  // number typed in a pill. X above the copies, Y to their right (the
-  // shape's own sizes are below and to the left); a Gap across the gap.
+  // drawn so it shows where it starts and stops, with the number typed in
+  // a pill. X above the copies, Y to their right (the shape's own sizes are
+  // below and to the left), a Gap too, with lines down to the gap's edges;
+  // a Gap that runs on a slant (Honeycomb rows) across the gap itself.
   // Spacing and Extent end at copy centers, marked with a dot. `P` takes a
   // point in the program's coordinates to the view's; `s` is view units
   // per mm (or inch); `o` the classes and marker id to draw with.
@@ -9027,22 +9028,26 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         mx += nx * 3.4; my += ny * 3.4;
       }
       if (ang > 90) ang -= 180; if (ang <= -90) ang += 180;
-      // slidePatternPills moves it along the line off X0 Y0's arrows.
-      var slide = !aside && o.avoid ? ' data-pat-line="' + [a.x, a.y, b.x, b.y, o.avoid.x, o.avoid.y].map(F).join(' ') + '"' : '';
-      return seg(o.line, a, b, arr) + '<text class="' + o.text + '" x="' + F(mx) + '" y="' + F(my) + '" text-anchor="middle" dominant-baseline="central"' + slide +
+      // placeViewPills moves it off X0 Y0's arrows and the other values.
+      return seg(o.line, a, b, arr) + '<text class="' + o.text + '" x="' + F(mx) + '" y="' + F(my) + '" text-anchor="middle" dominant-baseline="central"' +
         (Math.abs(ang) > 0.01 ? ' transform="rotate(' + F(ang) + ' ' + F(mx) + ' ' + F(my) + ')"' : '') + '>' + roundDisplay(Math.abs(value || 0)) + ' ' + state.unitLabel + '</text>';
     };
     var out = (o.off || 5.5) / s, over = 1.5 / s;
     return dm.axes.map(function(d) {
-      if (d.gap) return dim(at(d.gap.a), at(d.gap.b), d.value, true);
-      var x = d.axis === 'x', lineAt = x ? box.v1 + out : box.u1 + out;
+      var x = d.axis === 'x', ends = d.ends;
+      if (d.gap) {
+        var ga = d.gap.a, gb = d.gap.b;
+        if (Math.abs(x ? ga.v - gb.v : ga.u - gb.u) > 1e-6) return dim(at(ga), at(gb), d.value, true);
+        ends = (x ? ga.u <= gb.u : ga.v <= gb.v) ? [ga, gb] : [gb, ga];
+      }
+      var lineAt = x ? box.v1 + out : box.u1 + out;
       var on = function(e, k) { return x ? { u: e.u, v: lineAt + (k || 0) } : { u: lineAt + (k || 0), v: e.v }; };
       var svg = '';
-      d.ends.forEach(function(e) {
+      ends.forEach(function(e) {
         svg += seg(o.ext, at(e), at(on(e, over)));
         if (d.centers) { var c = at(e); svg += '<circle class="qc-pat-dim-dot" cx="' + F(c.x) + '" cy="' + F(c.y) + '" r="0.9"/>'; }
       });
-      return svg + dim(at(on(d.ends[0])), at(on(d.ends[1])), d.value);
+      return svg + dim(at(on(ends[0])), at(on(ends[1])), d.value);
     }).join('');
   }
 
@@ -11609,8 +11614,12 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     if (ins.x === ins.y || xOnly || yOnly) {
       return out + label(sx || 1, sy || -1, xOnly ? ins.x : ins.y);
     }
-    var xl = '<text class="qc-inset-label" x="' + f(px + sx * ins.x * scale / 2) + '" y="' + f(py + 3) + '" text-anchor="middle" dominant-baseline="hanging">' + roundDisplay(ins.x) + '</text>';
-    var yl = '<text class="qc-inset-label" x="' + f(px + 3) + '" y="' + f(py + sy * ins.y * scale / 2) + '" text-anchor="start" dominant-baseline="middle">' + roundDisplay(ins.y) + '</text>';
+    // Each beside its mark (data-dim-line: placeViewPills may move it to
+    // the mark's other side, clear of the other values).
+    var xl = '<text class="qc-inset-label" x="' + f(px + sx * ins.x * scale / 2) + '" y="' + f(py + 3) + '" text-anchor="middle" dominant-baseline="hanging"' +
+             ' data-dim-line="' + [px, py, px + sx * ins.x * scale, py].map(f).join(' ') + '">' + roundDisplay(ins.x) + '</text>';
+    var yl = '<text class="qc-inset-label" x="' + f(px + 3) + '" y="' + f(py + sy * ins.y * scale / 2) + '" text-anchor="start" dominant-baseline="middle"' +
+             ' data-dim-line="' + [px, py, px, py + sy * ins.y * scale].map(f).join(' ') + '">' + roundDisplay(ins.y) + '</text>';
     return out + xl + yl;
   }
 
@@ -13801,8 +13810,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         dimSvg([x - off, y + h], [x - off, y], roundDisplay(H), Th);
     }
     // What the pattern's X / Y menus set, where it starts and stops.
-    if (copies.length > 1) dims += patternViewDims('rect', params, { x: 0, y: 0 }, V, s, { line: 'qc-shp-dim', ext: 'qc-shp-ext', text: 'qc-shp-dimtext', marker: 'qc-shp-da',
-                                                                                  avoid: sized ? V(gen.shapeOriginOffset('rectangle', params)) : null });
+    if (copies.length > 1) dims += patternViewDims('rect', params, { x: 0, y: 0 }, V, s, { line: 'qc-shp-dim', ext: 'qc-shp-ext', text: 'qc-shp-dimtext', marker: 'qc-shp-da' });
     var capText = (total > 1 ? total + ' copies · ' : '') + (sized ? roundDisplay(W) + ' × ' + roundDisplay(H) + ' ' + u : '') +
       (chf ? ' · ' + roundDisplay(Math.max(0, num('qc-chamfer-width', 0))) + ' ' + u + ' chamfer'
         : ' · ' + { outer: 'outside cut', inner: 'inside cut', clearing: 'pocket' }[cutType]) +
@@ -13831,7 +13839,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       rectOriginCross();
     svg.setAttribute('viewBox', [sxA - 3, syA - 3, sxB - sxA + 6, syB - syA + 13].map(function(v) { return v.toFixed(2); }).join(' '));
     fitShapeCaption(svg, sxB - sxA + 5);
-    slidePatternPills(svg);
+    placeViewPills(svg, '.qc-shp-dimtext, .qc-inset-label');
     figPills(svg, '.qc-shp-dimtext, .qc-inset-label');
 
     // The bit going round each copy in turn, on its center line.
@@ -14107,7 +14115,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     function ext(p, q) { return '<line class="qc-shp-ext" x1="' + F(p.x) + '" y1="' + F(p.y) + '" x2="' + F(q.x) + '" y2="' + F(q.y) + '"/>'; }
     var c = { F: F, s: s, L: L, T: T, Tc: Tc, copies: copies, u: u, o: offV / s, dimSvg: dimSvg, ext: ext,
               Tw: Tc(iw), Th: Tc(ih), Tt: Tc(it), segsD: segsD, cutType: cutType, bitD: bitD };
-    var dims = sh.dims(c) + (copies.length > 1 ? patternViewDims(sh.prefix, sh.params, { x: 0, y: 0 }, V, s, { line: 'qc-shp-dim', ext: 'qc-shp-ext', text: 'qc-shp-dimtext', marker: 'qc-' + id + '-da', avoid: V(sh.origin) }) : '');
+    var dims = sh.dims(c) + (copies.length > 1 ? patternViewDims(sh.prefix, sh.params, { x: 0, y: 0 }, V, s, { line: 'qc-shp-dim', ext: 'qc-shp-ext', text: 'qc-shp-dimtext', marker: 'qc-' + id + '-da' }) : '');
     var kind = chf ? roundDisplay(Math.max(0, num('qc-chamfer-width', 0))) + ' ' + u + ' chamfer' : { outer: 'outside cut', inner: 'inside cut', clearing: 'pocket', center: 'center line' }[cutType];
     var capText = (total > 1 ? total + ' copies · ' : '') + sh.caption + (kind ? ' · ' + kind : '') +
       ((sh.concentric || []).length ? ' · ' + sh.concentric.length + (sh.concentric.length === 1 ? ' concentric copy' : ' concentric copies') : '') +
@@ -14147,7 +14155,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       (chf ? '' : parts + concentricSvg + over + ideal + ($('qc-' + sh.prefix + '-tabs-enable') ? sh.tabs(c).map(function(segs) { return tabMarks(sh.prefix, segs, segs.real); }).join('') : '')) + dims + cap + bit + origin;
     svg.setAttribute('viewBox', [sxA - 3, syA - 3, sxB - sxA + 6, syB - syA + 13].map(function(v) { return v.toFixed(2); }).join(' '));
     fitShapeCaption(svg, sxB - sxA + 5);
-    slidePatternPills(svg);
+    placeViewPills(svg, '.qc-shp-dimtext, .qc-inset-label');
     figPills(svg, '.qc-shp-dimtext, .qc-inset-label');
   }
 
@@ -15667,53 +15675,117 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       shapePreviewDefs('qc-drl') + drillStock(minX, maxX, minY, maxY, cx, cy, scale, r) +
       (chamferOn ? drillChamferHoles(positions, cx, cy, scale, r) : holes) +
       drillVisits(positions, cx, cy, scale, chamferOn ? r + chamferW * scale : r, chamferOn ? r : 0) + origin + insetMarks('drl', ox, oy, scale) +
-      (bigView ? drillDims(drillParams, positions, minX, maxX, minY, maxY, cx, cy, scale, r, dia, chamferW, { x: ox, y: oy }) : '<text class="qc-shape-dim-label" x="0" y="47" text-anchor="middle">' + text + '</text>') + zoom;
-    if (bigView) { slidePatternPills(svg); figPills(svg, '.qc-drl-dimtext, .qc-inset-label'); }
+      (bigView ? drillDims(drillParams, positions, minX, maxX, minY, maxY, cx, cy, scale, r, dia, chamferW) : '<text class="qc-shape-dim-label" x="0" y="47" text-anchor="middle">' + text + '</text>') + zoom;
+    if (bigView) { placeViewPills(svg, '.qc-drl-dimtext, .qc-inset-label'); figPills(svg, '.qc-drl-dimtext, .qc-inset-label'); }
   }
-  // A pattern measure's value (patternViewDims) that would sit on X0 Y0's
-  // arrows moves along its line to the nearest spot clear of them, if the
-  // line is long enough. The arrows are drawn in screen pixels (fitAxes),
-  // so this runs once the view is laid out, before figPills.
-  function slidePatternPills(svg) {
-    var ts = svg.querySelectorAll('text[data-pat-line]');
+  // The values on a big top view, laid out so none sits on another or on
+  // X0 Y0's arrows. A dimension's value (its line drawn just before it)
+  // stays at the middle of its line when that's clear, else moves along
+  // it, past an end (always, when it's longer than the line), or beside
+  // it, the nearest spot clear of the arrows,
+  // the values already placed and the view's edge. An Inset value moves
+  // the same way along its mark (data-dim-line). Values without a line
+  // (corner radii, one Inset for both) stay put and are placed first. The arrows are
+  // drawn in screen pixels (fitAxes), so this runs once the view is laid
+  // out, before figPills.
+  function placeViewPills(svg, selector) {
+    var ts = [].slice.call(svg.querySelectorAll(selector));
     if (!ts.length) return;
     var vb = svg.viewBox && svg.viewBox.baseVal, rc = svg.getBoundingClientRect();
     if (!vb || !vb.width || !rc.width || !rc.height) return;
     var upp = Math.max(vb.width / rc.width, vb.height / rc.height);
     var k = upp * Math.max(0.4, Math.min(1, Math.min(rc.width, rc.height) / 420));
-    ts.forEach(function(t) {
-      var v = t.getAttribute('data-pat-line').split(' ').map(Number), b;
-      try { b = t.getBBox(); } catch (e) { return; }
-      if (!b || !b.width) return;
-      var ax = v[4], ay = v[5], len = Math.hypot(v[2] - v[0], v[3] - v[1]);
-      if (!(len > 0)) return;
-      var tx = (v[2] - v[0]) / len, ty = (v[3] - v[1]) / len, half = (b.width + b.height * 0.9) / 2, th = (b.height + 1) / 2;
-      // The arrows (X right, Y up, the letters past their heads) as
-      // segments, and how close a pill's middle line may come to them.
-      var arms = [[ax, ay, ax + 80 * k, ay], [ax, ay, ax, ay - 80 * k]], room = th + 9 * k;
-      var segDist = function(px, py, q) {
-        var dx = q[2] - q[0], dy = q[3] - q[1], l2 = dx * dx + dy * dy, u = l2 ? Math.max(0, Math.min(1, ((px - q[0]) * dx + (py - q[1]) * dy) / l2)) : 0;
-        return Math.hypot(px - q[0] - u * dx, py - q[1] - u * dy);
-      };
-      var hits = function(c) {
-        for (var i = 0; i <= 8; i++) {
-          var d = (i / 8 * 2 - 1) * half, px = v[0] + tx * (c + d), py = v[1] + ty * (c + d);
-          if (segDist(px, py, arms[0]) < room || segDist(px, py, arms[1]) < room) return true;
-        }
-        return false;
-      };
-      var mid = len / 2;
-      if (!hits(mid)) return;
-      var step = Math.max(len / 80, 0.2);
-      for (var dd = step; dd <= len / 2; dd += step) {
-        var best = [mid - dd, mid + dd].filter(function(c) { return c >= half && c <= len - half && !hits(c); })[0];
-        if (best === undefined) continue;
-        var x = v[0] + tx * best, y = v[1] + ty * best;
-        t.setAttribute('x', x.toFixed(2)); t.setAttribute('y', y.toFixed(2));
-        var tr = t.getAttribute('transform');
-        if (tr) t.setAttribute('transform', tr.replace(/rotate\(([-\d.]+)[^)]*\)/, 'rotate($1 ' + x.toFixed(2) + ' ' + y.toFixed(2) + ')'));
-        return;
+    // X0 Y0's arrows (to past their letters) and its ring, as segments.
+    var arms = [], ax = svg.querySelector('.qc-axes'), m = ax && /translate\(([-\d.]+)[ ,]+([-\d.]+)/.exec(ax.getAttribute('transform') || '');
+    if (m) {
+      var x0 = +m[1], y0 = +m[2], L = 80 * k;
+      arms = [[x0 - 6 * k, y0, x0 + L, y0], [x0, y0 + 6 * k, x0, y0 - L]];
+    }
+    var segDist = function(px, py, q) {
+      var dx = q[2] - q[0], dy = q[3] - q[1], l2 = dx * dx + dy * dy, u = l2 ? Math.max(0, Math.min(1, ((px - q[0]) * dx + (py - q[1]) * dy) / l2)) : 0;
+      return Math.hypot(px - q[0] - u * dx, py - q[1] - u * dy);
+    };
+    // A pill: its middle, its long axis (tx, ty) and half sizes.
+    var placed = [];
+    var corners = function(r) {
+      return [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0], [-0.5, -1], [0.5, -1], [-0.5, 1], [0.5, 1], [0, 0]].map(function(q) {
+        return [r.x + r.tx * q[0] * r.hw - r.ty * q[1] * r.hh, r.y + r.ty * q[0] * r.hw + r.tx * q[1] * r.hh];
+      });
+    };
+    var inside = function(p, r, pad) {
+      var dx = p[0] - r.x, dy = p[1] - r.y;
+      return Math.abs(dx * r.tx + dy * r.ty) < r.hw + pad && Math.abs(-dx * r.ty + dy * r.tx) < r.hh + pad;
+    };
+    var cost = function(r) {
+      var pad = r.hh * 0.35, n = 0;
+      corners(r).forEach(function(p) {
+        for (var i = 0; i < arms.length; i++) if (segDist(p[0], p[1], arms[i]) < r.hh * 0.2 + 1.5 * k) { n++; break; }
+        if (p[0] < vb.x || p[0] > vb.x + vb.width || p[1] < vb.y || p[1] > vb.y + vb.height) n++;
+        for (var j = 0; j < placed.length; j++) if (inside(p, placed[j], pad)) { n++; break; }
+      });
+      placed.forEach(function(q) { corners(q).forEach(function(p) { if (inside(p, r, pad)) n++; }); });
+      return n;
+    };
+    var box = function(t) {
+      var b;
+      try { b = t.getBBox(); } catch (e) { return null; }
+      if (!b || !b.width) return null;
+      var h = b.height + 1, cx = b.x + b.width / 2, cy = b.y + b.height / 2, a = 0;
+      var rot = /rotate\(([-\d.]+)(?:[ ,]+([-\d.]+)[ ,]+([-\d.]+))?\)/.exec(t.getAttribute('transform') || '');
+      if (rot) {
+        a = +rot[1] * Math.PI / 180;
+        var ox = rot[2] != null ? +rot[2] : 0, oy = rot[3] != null ? +rot[3] : 0, dx = cx - ox, dy = cy - oy;
+        cx = ox + dx * Math.cos(a) - dy * Math.sin(a); cy = oy + dx * Math.sin(a) + dy * Math.cos(a);
       }
+      return { x: cx, y: cy, tx: Math.cos(a), ty: Math.sin(a), hw: (b.width + h * 0.9) / 2, hh: h / 2, dx: +t.getAttribute('x') - b.x - b.width / 2 };
+    };
+    var lineOf = function(t) {
+      var own = t.getAttribute('data-dim-line');
+      if (own) return own.split(' ').map(Number);
+      var l = t.previousElementSibling;
+      if (!l || l.tagName.toLowerCase() !== 'line' || !l.getAttribute('marker-start')) return null;
+      return ['x1', 'y1', 'x2', 'y2'].map(function(n) { return +l.getAttribute(n); });
+    };
+    var movable = [];
+    ts.forEach(function(t) {
+      var r = box(t);
+      if (!r) return;
+      var v = lineOf(t);
+      if (v) movable.push({ t: t, r: r, v: v }); else placed.push(r);
+    });
+    // Inset values first: they belong by X0 Y0, the dimensions can go round them.
+    movable.sort(function(a, b) { return b.t.classList.contains('qc-inset-label') - a.t.classList.contains('qc-inset-label'); });
+    movable.forEach(function(e) {
+      var v = e.v, r = e.r, len = Math.hypot(v[2] - v[0], v[3] - v[1]);
+      if (!(len > 0)) { placed.push(r); return; }
+      var tx = (v[2] - v[0]) / len, ty = (v[3] - v[1]) / len;
+      // The pill's long side along the line.
+      var along = Math.abs(r.tx * tx + r.ty * ty) > 0.7, half = along ? r.hw : r.hh, side = along ? r.hh : r.hw;
+      // Where the text is now, along and off its line.
+      var c0 = (r.x - v[0]) * tx + (r.y - v[1]) * ty, n0 = -(r.x - v[0]) * ty + (r.y - v[1]) * tx;
+      var at = function(c, n) { return { x: v[0] + tx * c - ty * n, y: v[1] + ty * c + tx * n, tx: r.tx, ty: r.ty, hw: r.hw, hh: r.hh }; };
+      // A value on its line but longer than it would hide the arrows: past an end.
+      var fits = 2 * half <= len || Math.abs(n0) >= side, cands = fits ? [[c0, n0]] : [], step = Math.max(len / 40, r.hh / 2);
+      for (var d = step; fits && d <= len / 2; d += step) [c0 - d, c0 + d].forEach(function(c) { if (c >= half && c <= len - half) cands.push([c, n0]); });
+      // Past an end (outside the arrows), then beside the line, then farther out.
+      for (var g = 0; g < 6; g++) {
+        var gap = 1.2 * r.hh + g * 2 * r.hh;
+        cands.push([-half - gap, n0], [len + half + gap, n0]);
+        if (g < 3) [n0 < 0 ? -1 : 1, n0 < 0 ? 1 : -1].forEach(function(sgn) { cands.push([len / 2, sgn * (Math.abs(n0) > side ? Math.abs(n0) : side + r.hh * 0.6) + sgn * g * 2 * r.hh]); });
+      }
+      var best = null, bestCost = Infinity;
+      for (var i = 0; i < cands.length; i++) {
+        var q = at(cands[i][0], cands[i][1]), cst = cost(q);
+        if (cst < bestCost) { best = q; bestCost = cst; }
+        if (!cst) break;
+      }
+      if (best !== r && (Math.abs(best.x - r.x) > 1e-3 || Math.abs(best.y - r.y) > 1e-3)) {
+        var t = e.t, sx = best.x - r.x, sy = best.y - r.y, nx = +t.getAttribute('x') + sx, ny = +t.getAttribute('y') + sy;
+        t.setAttribute('x', nx.toFixed(2)); t.setAttribute('y', ny.toFixed(2));
+        var tr = t.getAttribute('transform');
+        if (tr) t.setAttribute('transform', tr.replace(/rotate\(([-\d.]+)[^)]*\)/, 'rotate($1 ' + nx.toFixed(2) + ' ' + ny.toFixed(2) + ')'));
+      }
+      placed.push(best);
     });
   }
   // A pill behind each dimension value (sized to the drawn text), the
@@ -15742,7 +15814,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   }
   // On the big view: the hole count, size and the box they fill under the
   // stock, and what the pattern's X / Y menus set (patternViewDims).
-  function drillDims(params, positions, minX, maxX, minY, maxY, cx, cy, scale, r, dia, chamferW, avoid) {
+  function drillDims(params, positions, minX, maxX, minY, maxY, cx, cy, scale, r, dia, chamferW) {
     var pattern = params.pattern;
     var u = state.unitLabel, n = positions.length, f = function(v) { return v.toFixed(2); };
     var pad = Math.max(r * 3, 7), bottom = -(minY - cy) * scale + pad;
@@ -15753,7 +15825,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     if (pattern && pattern.enabled && n > 1) {
       out += '<defs><marker id="qc-drl-da" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" class="qc-fig-accent-fill"/></marker></defs>' +
         patternViewDims('drl', params, positions[0], function(p) { return { x: (p.x - cx) * scale, y: -(p.y - cy) * scale }; }, scale,
-                        { line: 'qc-drl-dim', ext: 'qc-shp-ext', text: 'qc-drl-dimtext', marker: 'qc-drl-da', off: 4 + Math.max(0, r - dia * scale / 2), avoid: avoid });
+                        { line: 'qc-drl-dim', ext: 'qc-shp-ext', text: 'qc-drl-dimtext', marker: 'qc-drl-da', off: 4 + Math.max(0, r - dia * scale / 2) });
     }
     return out;
   }
