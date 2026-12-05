@@ -2166,14 +2166,21 @@
   /* Dimensions in lanes (layoutDims): the pattern's accent, the shape's
      sizes and X0 Y0's offsets grey; the copies measured outlined; a
      focused pattern field's measure stands out. */
-  :is(.qc-shp-big, .qc-drl-big) :is(.qc-shp-dim, .qc-drl-dim).qc-dim-muted { stroke: var(--color-text-secondary); }
-  :is(.qc-shp-big, .qc-drl-big) .qc-dim-muted-fill { fill: var(--color-text-secondary); }
-  :is(.qc-shp-big, .qc-drl-big) .qc-fig-pill.qc-dim-pill-muted { stroke: var(--color-text-secondary); }
-  :is(.qc-shp-big, .qc-drl-big) .qc-pat-dim-cross { stroke: var(--color-accent); stroke-width: calc(0.4px * var(--qc-ts, 1)); }
-  :is(.qc-shp-big, .qc-drl-big) .qc-dim-hl-copy { fill: none; stroke: var(--color-accent); stroke-width: calc(0.7px * var(--qc-ts, 1)); pointer-events: none; }
-  :is(.qc-shp-big, .qc-drl-big) .qc-dim { transition: opacity 0.15s; }
-  :is(.qc-shp-big, .qc-drl-big) svg[data-dim-focus="x"] .qc-dim:not([data-axis="x"]),
-  :is(.qc-shp-big, .qc-drl-big) svg[data-dim-focus="y"] .qc-dim:not([data-axis="y"]) { opacity: 0.25; }
+  .qc-dims :is(.qc-shp-dim, .qc-drl-dim, .qc-shape-dim-line).qc-dim-muted { stroke: var(--color-text-secondary); }
+  .qc-dims .qc-dim-muted-fill { fill: var(--color-text-secondary); }
+  .qc-dims .qc-fig-pill.qc-dim-pill-muted { stroke: var(--color-text-secondary); }
+  .qc-dims .qc-pat-dim-cross { stroke: var(--color-accent); stroke-width: calc(0.4px * var(--qc-ts, 1)); }
+  .qc-dims .qc-dim-hl-copy { fill: none; stroke: var(--color-accent); stroke-width: calc(0.7px * var(--qc-ts, 1)); pointer-events: none; }
+  .qc-dims .qc-dim { transition: opacity 0.15s; }
+  svg[data-dim-focus="x"] .qc-dims .qc-dim:not([data-axis="x"]),
+  svg[data-dim-focus="y"] .qc-dims .qc-dim:not([data-axis="y"]) { opacity: 0.25; }
+  /* The Pattern card's preview: its own sizes, solid lines (as the big views'). */
+  .qc-shape-preview-cell:not(.qc-shp-big, .qc-drl-big) .qc-dims .qc-shape-dim-line { stroke-dasharray: none; }
+  .qc-shape-preview-cell:not(.qc-shp-big, .qc-drl-big) .qc-dims .qc-fig-pill { stroke-width: 0.8px; vector-effect: non-scaling-stroke; }
+  .qc-shape-preview-cell:not(.qc-shp-big, .qc-drl-big) .qc-dims .qc-dim-hl-copy { stroke-width: 1.6px; vector-effect: non-scaling-stroke; }
+  .qc-shape-preview-cell:not(.qc-shp-big, .qc-drl-big) .qc-dims .qc-pat-dim-cross { stroke-width: 1px; vector-effect: non-scaling-stroke; }
+  .qc-pat-dimtext { font-size: 6px; font-weight: 600; font-family: 'JetBrains Mono', monospace; fill: var(--color-text-primary); }
+  .qc-shape-preview-cell.qc-preview-big .qc-pat-dimtext { font-size: calc(3px * var(--qc-ts, 1)); }
   .qc-shp-big .qc-shp-dimtext { font-size: 2.6px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .qc-shp-big .qc-shp-cap { fill: var(--color-text-secondary); font-size: 3.4px; font-weight: 600; letter-spacing: 0.02em; }
   .qc-shp-big .qc-fig-pill--small { stroke-width: 0.4; }
@@ -8713,6 +8720,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     });
   }
 
+  var patternLanes = null;
   function updatePatternPreview() {
     var tab = PATTERN_PREVIEW_TABS[state.currentTab];
     if (!tab) return;
@@ -8739,6 +8747,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var key = state.currentTab + (state.isImperial ? ' in ' : ' mm ') + cutType + ' ' + JSON.stringify(params);
     if (key === patternPreviewKey && svg.firstChild) return;
     patternPreviewKey = key;
+    // A message instead of a drawing: no lanes, the usual box.
+    if (svg.qcDims) { setDims(svg, null); svg.setAttribute('viewBox', '-50 -50 100 100'); }
     if (!(params.bitDiameter > 0)) {
       svg.innerHTML = patternPreviewCaption(['Set a bit', 'diameter'], -3);
       return;
@@ -8774,9 +8784,13 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     // Drawing units per screen pixel (the viewBox is 100 across, fitted).
     var box = svg.getBoundingClientRect();
     var unitPx = 100 / Math.max(1, Math.min(box.width, box.height) || 160) / previewZoom(svg);
+    patternLanes = null;
     svg.innerHTML = drawPatternTrace(trace, bitRadius, caption.length, tab.prefix, outlines ? cutType || 'cut' : null, unitPx,
                                      patternRadiusRing(tab.prefix, gen, params, trace), outlines ? patternDims(tab.prefix, gen, params, trace) : null) +
       patternPreviewCaption(caption, 44 - (caption.length - 1) * PATTERN_PREVIEW_LINE);
+    // The measures in lanes round it; the box grows to show them.
+    svg.setAttribute('viewBox', '-50 -50 100 100');
+    setDims(svg, patternLanes && patternLanes.specs, patternLanes && patternLanes.o);
   }
 
   // Circular: the circle the Radius menu measures (Center, Inside or
@@ -8973,43 +8987,9 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var pat = params.pattern;
     if (!pat || !pat.enabled || (pat.style !== 'linear' && pat.style !== 'honeycomb')) return null;
     var first = patternFirstCenter(prefix, gen, params, trace);
-    var dm = first && patternDimsFor(prefix, gen, params, first);
-    if (!dm) return null;
-    var ca = dm.ca, sa = dm.sa, box = dm.box;
-    var W = function(u, v) { return { x: u * ca - v * sa, y: u * sa + v * ca }; };
-    var label = function(v) { return roundDisplay(Math.abs(v)); };
-    var axes = dm.axes.map(function(d) { return d.gap ? { gap: d.gap, text: label(d.value) } : { axis: d.axis, ends: d.ends, text: label(d.value) }; });
-    return function(scale) {
-      var out = 6 / scale, labelOut = 11 / scale, pts = [], svg = '';
-      var arr = 'marker-start="url(#qc-' + prefix + '-pat-arr)" marker-end="url(#qc-' + prefix + '-pat-arr)"';
-      var line = function(cls, p, q, X, Y, extra) {
-        var P = W(p.u, p.v), Q = W(q.u, q.v);
-        return '<line class="' + cls + '" x1="' + X(P.x) + '" y1="' + Y(P.y) + '" x2="' + X(Q.x) + '" y2="' + Y(Q.y) + '"' + (extra ? ' ' + extra : '') + '/>';
-      };
-      var text = function(p, value, X, Y) {
-        var P = W(p.u, p.v);
-        return '<text class="qc-shape-dim-label" x="' + X(P.x) + '" y="' + Y(P.y) + '" text-anchor="middle" dominant-baseline="middle">' + value + '</text>';
-      };
-      var parts = axes.map(function(d) {
-        if (d.gap) {
-          var mid = { u: (d.gap.a.u + d.gap.b.u) / 2, v: (d.gap.a.v + d.gap.b.v) / 2 };
-          var len = Math.hypot(d.gap.b.u - d.gap.a.u, d.gap.b.v - d.gap.a.v) || 1;
-          var at = { u: mid.u - (d.gap.b.v - d.gap.a.v) / len * labelOut / 2, v: mid.v + (d.gap.b.u - d.gap.a.u) / len * labelOut / 2 };
-          pts.push(at);
-          return function(X, Y) { return line('qc-shape-dim-line', d.gap.a, d.gap.b, X, Y, arr) + text(at, d.text, X, Y); };
-        }
-        var x = d.axis === 'x';
-        var lineAt = x ? box.v0 - out : box.u0 - out, ends = d.ends.map(function(e) { return x ? { u: e.u, v: lineAt } : { u: lineAt, v: e.v }; });
-        var tip = function(e, k) { return x ? { u: e.u, v: lineAt - k } : { u: lineAt - k, v: e.v }; };
-        var at = x ? { u: (ends[0].u + ends[1].u) / 2, v: lineAt - labelOut / 1.6 } : { u: lineAt - labelOut, v: (ends[0].v + ends[1].v) / 2 };
-        pts.push(tip(d.ends[0], 2 / scale), tip(d.ends[1], 2 / scale), at);
-        return function(X, Y) {
-          return line('qc-shape-dim-ext', d.ends[0], tip(d.ends[0], 2 / scale), X, Y) + line('qc-shape-dim-ext', d.ends[1], tip(d.ends[1], 2 / scale), X, Y) +
-                 line('qc-shape-dim-line', ends[0], ends[1], X, Y, arr) + text(at, d.text, X, Y);
-        };
-      });
-      return { points: pts.map(function(p) { return W(p.u, p.v); }), svg: function(X, Y) { return parts.map(function(f) { return f(X, Y); }).join(''); } };
-    };
+    if (!first) return null;
+    // Handed the drawing's mapping, it adds the measures to the lanes.
+    return function(P) { patternViewDims(prefix, params, first, P); };
   }
 
   // The big top views (each shape's, Drill's): what the X / Y menus set,
@@ -9045,7 +9025,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // SVG text doesn't wrap, so the caption is short lines, one per tspan.
   var PATTERN_PREVIEW_LINE = 9;
   function patternPreviewCaption(lines, y) {
-    return '<text class="qc-shape-dim-label" x="0" y="' + y + '" text-anchor="middle">' +
+    return '<text class="qc-shape-dim-label qc-pat-cap" x="0" y="' + y + '" text-anchor="middle">' +
       lines.map(function(line, i) {
         return '<tspan x="0" dy="' + (i ? PATTERN_PREVIEW_LINE : 0) + '">' + line + '</tspan>';
       }).join('') + '</text>';
@@ -9131,15 +9111,6 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     }
     // Each caption line past the first takes room from the bottom.
     var extra = ((captionLines || 1) - 1) * PATTERN_PREVIEW_LINE;
-    // The measurements sit a few drawing units out, so they are placed at
-    // the scale without them, then kept in view.
-    var measured = dims && dims((80 - extra) / (Math.max(maxX - minX, maxY - minY) || 1));
-    if (measured) {
-      measured.points.forEach(function(p) {
-        minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
-        minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
-      });
-    }
     var span = Math.max(maxX - minX, maxY - minY) || 1;
     var s = (80 - extra) / span, midX = (minX + maxX) / 2, midY = (minY + maxY) / 2;
     var X = function(v) { return ((v - midX) * s).toFixed(4); };
@@ -9172,9 +9143,30 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
 
     var ox = Number(X(0)), oy = Number(Y(0));
     var origin = figAxes(ox, oy);
-    var marks = origin + (prefix ? insetMarks(prefix, ox, oy, s) : '') +
-      (ring ? '<circle class="qc-shape-dim-line" cx="' + X(ring.x) + '" cy="' + Y(ring.y) + '" r="' + (ring.r * s).toFixed(4) + '"/>' : '') +
-      (measured ? measured.svg(X, Y) : '');
+    // The pattern's measures go to the lanes (setDims,
+    // once drawn: patternLanes), each copy's box kept clear and outlined
+    // when measured.
+    var lanes = [], inset = '';
+    dimLaneSpecs = lanes;
+    // X0 Y0's offsets are left to the shape's own (big) view: this one is
+    // about the pattern.
+    try {
+      if (dims) dims(function(p) { return { x: Number(X(p.x)), y: Number(Y(p.y)) }; });
+    } finally { dimLaneSpecs = null; }
+    var each = cutType ? patternCopies(trace) : [];
+    patternLanes = lanes.length ? { specs: lanes, o: { text: 'qc-pat-dimtext', line: 'qc-shape-dim-line', ext: 'qc-shape-dim-ext', origin: { x: ox, y: oy }, cap: '.qc-pat-cap',
+      pts: [].concat.apply([], each.map(function(c) {
+        var b = traceBounds(c, bitRadius);
+        return b ? [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]].map(function(q) { return { x: Number(X(q[0])), y: Number(Y(q[1])) }; }) : [];
+      })),
+      hl: function(i) {
+        var c = each[i];
+        if (!c) return '';
+        if (c.moves.length) return '<path class="qc-dim-hl-copy" d="' + pathD(c.moves) + '"/>';
+        return c.plunges.map(function(p) { return '<circle class="qc-dim-hl-copy" cx="' + X(p.x) + '" cy="' + Y(p.y) + '" r="' + Math.max(0.8, bitRadius * s).toFixed(3) + '"/>'; }).join('');
+      } } } : null;
+    var marks = origin + inset +
+      (ring ? '<circle class="qc-shape-dim-line" cx="' + X(ring.x) + '" cy="' + Y(ring.y) + '" r="' + (ring.r * s).toFixed(4) + '"/>' : '');
     if (cutType) return patternCuts(trace, pathD, X, Y, s, bitRadius, cutType, prefix, 1.5 * (unitPx || 1)) + marks;
 
     var dotR = Math.max(bitRadius * s, Math.min(1.2, 30 / Math.sqrt(trace.plunges.length || 1))).toFixed(4);
@@ -15796,9 +15788,11 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     };
     var id = svg.qcDimId || (svg.qcDimId = 'qc-dm' + (++dimSeq));
     var out = '<defs>' + ['a', 'm'].map(function(m) {
-      return '<marker id="' + id + m + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">' +
+      // Sized by the words, not the line (the Pattern card's are hairlines).
+      return '<marker id="' + id + m + '" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="' + F(H * 0.6) + '" markerHeight="' + F(H * 0.6) + '" orient="auto-start-reverse">' +
         '<path d="M0 0 L10 5 L0 10z" class="' + (m === 'a' ? 'qc-fig-accent-fill' : 'qc-dim-muted-fill') + '"/></marker>';
     }).join('') + '</defs>';
+    var pills = [];
     specs.forEach(function(sp, i) {
       var n = sp.n, z = sizes[i], L = place[i], muted = sp.kind !== 'pat';
       var A = P(sp.a, n, L - dot(sp.a, n)), B = P(sp.b, n, L - dot(sp.b, n));
@@ -15807,24 +15801,33 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       if (sp.copies && o.hl) sp.copies.filter(function(c, j, all) { return all.indexOf(c) === j; }).forEach(function(c) { part += o.hl(c); });
       // From each point measured out to just past the line.
       [[sp.a, A], [sp.b, B]].forEach(function(e) {
-        if (dot(e[1], n) - dot(e[0], n) > eg) part += seg(P(e[0], n, eg), P(e[1], n, over), 'qc-shp-ext');
+        if (dot(e[1], n) - dot(e[0], n) > eg) part += seg(P(e[0], n, eg), P(e[1], n, over), o.ext || 'qc-shp-ext');
       });
       if (sp.centers) [sp.a, sp.b].forEach(function(c) {
         var r = H * 0.3, d = sp.dir;
         part += seg(P(c, d, -r), P(c, d, r), 'qc-pat-dim-cross') + seg(P(c, n, -r), P(c, n, r), 'qc-pat-dim-cross');
       });
       var len = Math.hypot(B.x - A.x, B.y - A.y), u = len > 1e-9 ? { x: (B.x - A.x) / len, y: (B.y - A.y) / len } : sp.dir;
-      var along = Math.abs(u.x) * z.w + Math.abs(u.y) * z.h, c;
-      if (len >= along + 1.2 * arrow) {
-        part += seg(A, B, cls, mk, mk);
-        c = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
-      } else {
-        // Too short for its value: the arrows come in from outside, the
-        // value past the far end.
-        var tail = arrow * 1.7;
+      var along = Math.abs(u.x) * z.w + Math.abs(u.y) * z.h, tail = arrow * 1.7, c;
+      // On the line when it fits; else (or when that spot's taken) past an
+      // end, the far one first, then farther out: clear of the values
+      // already placed (another side's lane meets this one at a corner).
+      var cands = len >= along + 1.2 * arrow ? [{ c: { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 }, on: true }] : [];
+      for (var k = 0; k < 4; k++) {
+        var gapK = tail + H * 0.3 + along / 2 + k * (along + H * 0.4);
+        cands.push({ c: P(B, u, gapK) }, { c: P(A, u, -gapK) });
+      }
+      var clear = function(q) {
+        return pills.every(function(r) { return Math.abs(q.x - r.x) > (z.w + r.w) / 2 + H * 0.15 || Math.abs(q.y - r.y) > (z.h + r.h) / 2 + H * 0.15; });
+      };
+      var pick = cands.filter(function(q) { return clear(q.c); })[0] || cands[0];
+      c = pick.c;
+      pills.push({ x: c.x, y: c.y, w: z.w, h: z.h });
+      if (pick.on) part += seg(A, B, cls, mk, mk);
+      else {
+        // The arrows come in from outside.
         part += seg(P(A, u, -tail), A, cls, null, mk) + seg(P(B, u, tail), B, cls, null, mk) + (len > 1e-9 ? seg(A, B, cls) : '');
-        c = P(B, u, tail + H * 0.3 + along / 2);
-        take(P(A, u, -tail));
+        take(P(A, u, -tail)); take(P(B, u, tail));
       }
       take(A); take(B);
       take({ x: c.x - z.w / 2, y: c.y - z.h / 2 }); take({ x: c.x + z.w / 2, y: c.y + z.h / 2 });
@@ -15837,9 +15840,11 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     if (!grow || !isFinite(bx.x0)) return;
     var m = H * 0.5, cap = o.cap && svg.querySelector(o.cap);
     if (cap) {
-      var cb = cap.getBBox();
-      if (cb.width && bx.y1 + m > cb.y && bx.x1 > cb.x && bx.x0 < cb.x + cb.width) {
-        var dy = bx.y1 + m - cb.y;
+      // Under the dimensions and X0 Y0 (its ring and the X arrow's letter).
+      var cb = cap.getBBox(), low = bx.y1 + m;
+      if (o.origin && o.origin.x + 80 * kx > cb.x && o.origin.x - 8 * kx < cb.x + cb.width) low = Math.max(low, o.origin.y + 9 * kx);
+      if (cb.width && low > cb.y) {
+        var dy = low - cb.y;
         cap.setAttribute('y', (+cap.getAttribute('y') + dy).toFixed(2));
         take({ x: cb.x, y: cb.y + cb.height + dy + 1 });
       }
@@ -15853,7 +15858,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // Pattern X / Y fields focused: that measure stands out, the others fade.
   function wireDimFocus() {
     var set = function(axis) {
-      ROOT.querySelectorAll('.qc-shp-big svg, .qc-drl-big svg').forEach(function(svg) {
+      ROOT.querySelectorAll('svg').forEach(function(svg) {
+        if (!svg.qcDims) return;
         if (axis) svg.setAttribute('data-dim-focus', axis); else svg.removeAttribute('data-dim-focus');
       });
     };
