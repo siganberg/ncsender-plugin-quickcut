@@ -2161,7 +2161,9 @@
   .qc-shp-big .qc-shp-outline { fill: none; stroke: color-mix(in srgb, var(--color-text-primary) 35%, transparent); stroke-width: 0.35; }
   /* Dimensions as on Drill: accent arrows, the value in a pill. */
   .qc-shp-big .qc-shp-dim { stroke: var(--color-accent); stroke-width: 0.45; fill: none; }
-  .qc-shp-big .qc-shp-ext { stroke: var(--color-text-secondary); stroke-width: 0.25; opacity: 0.7; }
+  .qc-shp-big .qc-shp-ext, .qc-drl-big .qc-shp-ext { stroke: var(--color-text-secondary); stroke-width: 0.25; opacity: 0.7; }
+  /* A pattern measure that ends at a copy's center marks the center. */
+  :is(.qc-shp-big, .qc-drl-big) .qc-pat-dim-dot { fill: var(--color-accent); stroke: none; }
   .qc-shp-big .qc-shp-dimtext { font-size: 2.6px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .qc-shp-big .qc-shp-cap { fill: var(--color-text-secondary); font-size: 3.4px; font-weight: 600; letter-spacing: 0.02em; }
   .qc-shp-big .qc-fig-pill--small { stroke-width: 0.4; }
@@ -8781,34 +8783,44 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     return { x: first.x - positions[0].x, y: first.y - positions[0].y, r: Math.abs(r) };
   }
 
-  // Linear / Honeycomb: what each X / Y menu sets (Spacing, Extent,
-  // Overall or Gap), measured like the shape previews: X below the copies
-  // and Y to their left (along and across the rows). Spacing runs between
-  // two copies' centers, Extent between the outermost copies' centers and
-  // Overall between their outer solid edges, each with extension lines; Gap is drawn across the gap itself, where two
-  // neighbours come closest. Returns, for a drawing scale, the points to
-  // keep in view and the SVG.
-  function patternDims(prefix, gen, params, trace) {
-    var pat = params.pattern;
-    if (!pat || !pat.enabled || (pat.style !== 'linear' && pat.style !== 'honeycomb')) return null;
-    var lg = patternRadiusGeom(prefix, params), positions = gen.computePatternPositions(pat);
-    if (!lg || positions.length < 2) return null;
-    var first = trace.plunges[0], shape = PATTERN_RADIUS_SHAPES[prefix];
-    if (shape) {
-      var off = gen.shapeOriginOffset(shape, params);
-      first = { x: -off.x, y: -off.y };
-    }
-    if (!first) return null;
+  // Linear / Honeycomb / Grid: what each X / Y menu sets (Spacing, Extent,
+  // Overall or Gap), measured in the rows' frame (u along the rows, v
+  // across). Spacing runs between two copies' centers, Extent between the
+  // outermost copies' centers and Overall between their outer solid edges;
+  // Gap is across the gap itself, where two neighbours come closest.
+  // From the pattern, each axis's mode ({ x, y }), the copies' places
+  // (computePatternPositions), the first copy's center, one copy's solid
+  // edge as points about its center (unturned; Grid: none) and how far the
+  // cut reaches past them (g). `far`: the measures go above and to the
+  // right (else below and to the left), so they're taken on the copies on
+  // that side. Returns { ca, sa, box, axes } or null; each
+  // axis is { axis, mode, value (the number typed), ends: [p, q] (where it
+  // starts and stops, on the copies), centers (ends are copy centers) } or,
+  // for a Gap, { axis, mode, value, gap: { a, b } }.
+  function patternDimAxes(pat, modes, positions, first, local, g, far) {
+    if (!pat || !pat.enabled || !positions || positions.length < 2) return null;
     var a = (pat.angle || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     var U = function(x, y) { return x * ca + y * sa; }, V = function(x, y) { return y * ca - x * sa; };
-    var W = function(u, v) { return { x: u * ca - v * sa, y: u * sa + v * ca }; };
-    // A copy's solid edge as points (arcs sampled), grown by lg.grow where
-    // that edge is a bit radius off the path.
-    var local = [];
-    lg.edges.forEach(function(q) {
-      var n = q.r === undefined ? 24 : Math.max(8, Math.ceil(q.sweep / (Math.PI / 48)));
-      for (var k = 0; k <= n; k++) local.push(patternRadiusPoint(q, k / n));
-    });
+    var axes = [];
+    if (pat.style === 'grid') {
+      // Grid: the rows run along u, the columns across; Spacing between the
+      // first two lines' centers, Extent (Width, Height) first to last.
+      var xn = Math.max(1, Math.floor(pat.xCount || 1)), yn = Math.max(1, Math.floor(pat.yCount || 1));
+      var step = function(axis, n) { var d = pat[axis + 'Dist'] || 0; return modes[axis] === 'extent' ? (n > 1 ? d / (n - 1) : 0) : d; };
+      var xs = step('x', xn), ys = step('y', yn), spanX = (xn - 1) * xs, spanY = (yn - 1) * ys;
+      // The first place is the first row's middle, or with one row the first column's.
+      var o = xn > 1 ? { u: U(first.x, first.y) - spanX / 2, v: V(first.x, first.y) } : { u: U(first.x, first.y), v: V(first.x, first.y) - spanY / 2 };
+      var gu0 = o.u + Math.min(0, spanX), gu1 = o.u + Math.max(0, spanX), gv0 = o.v + Math.min(0, spanY), gv1 = o.v + Math.max(0, spanY);
+      var gbox = { u0: gu0 - g, v0: gv0 - g, u1: gu1 + g, v1: gv1 + g };
+      if (xn > 1 && yn > 1) {
+        var xEnd = modes.x === 'extent' ? spanX : xs, yEnd = modes.y === 'extent' ? spanY : ys;
+        axes.push({ axis: 'x', mode: modes.x, value: pat.xDist || 0, centers: true, ends: [{ u: o.u, v: gv1 }, { u: o.u + xEnd, v: gv1 }] });
+        axes.push({ axis: 'y', mode: modes.y, value: pat.yDist || 0, centers: true, ends: [{ u: gu1, v: o.v }, { u: gu1, v: o.v + yEnd }] });
+      }
+      return axes.length ? { ca: ca, sa: sa, box: gbox, axes: axes } : null;
+    }
+    if (pat.style !== 'linear' && pat.style !== 'honeycomb') return null;
+    if (!local || !local.length) return null;
     var copies = positions.map(function(p) {
       var t = (p.rotDeg || 0) * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t);
       var cx = first.x + p.x - positions[0].x, cy = first.y + p.y - positions[0].y;
@@ -8817,7 +8829,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         return { u: U(x, y), v: V(x, y) };
       }) };
     });
-    var g = lg.grow, box = { u0: Infinity, v0: Infinity, u1: -Infinity, v1: -Infinity };
+    var box = { u0: Infinity, v0: Infinity, u1: -Infinity, v1: -Infinity };
     var lowU = null, highU = null, lowV = null, highV = null;
     copies.forEach(function(c) {
       c.pts.forEach(function(q) {
@@ -8828,10 +8840,14 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       });
     });
     var c0 = copies[0];
-    // The copy nearest a spot in the rows' frame.
-    var nearest = function(u, v) {
+    // The copy nearest a spot in the rows' frame, off `from`'s column (X)
+    // or row (Y).
+    var nearest = function(from, axis, u, v) {
       var best = null;
-      copies.forEach(function(c) { if (c !== c0 && (!best || Math.hypot(c.u - u, c.v - v) < Math.hypot(best.u - u, best.v - v))) best = c; });
+      copies.forEach(function(c) {
+        if (Math.abs(axis === 'x' ? c.u - from.u : c.v - from.v) < 1e-9) return;
+        if (!best || Math.hypot(c.u - u, c.v - v) < Math.hypot(best.u - u, best.v - v)) best = c;
+      });
       return best;
     };
     // The closest two copies' solid edges come, by their sample points:
@@ -8841,7 +8857,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     // points d apart are at most d apart along it, so each point of c0 is
     // only measured against b's within the distance found so far. Ties go
     // to the first pair in c0's then b's order, as measuring every pair did.
-    var closest = function(b) {
+    var closest = function(c0, b) {
       var best = null, least = Infinity, mu = (c0.u + b.u) / 2, mv = (c0.v + b.v) / 2;
       var eu = b.u - c0.u, ev = b.v - c0.v, el = Math.hypot(eu, ev);
       if (el > 0) { eu /= el; ev /= el; } else { eu = 1; ev = 0; }
@@ -8869,34 +8885,86 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       var du = (best.q.u - best.p.u) / best.d, dv = (best.q.v - best.p.v) / best.d;
       return { a: { u: best.p.u + du * g, v: best.p.v + dv * g }, b: { u: best.q.u - du * g, v: best.q.v - dv * g } };
     };
-    var label = function(v) { return roundDisplay(Math.abs(v)); };
-    var axes = [];
     ['x', 'y'].forEach(function(axis) {
       var count = Math.floor((axis === 'x' ? pat.xCount : pat.yCount) || 1);
       if (count < 2) return;
-      var mode = patternAxisMode(prefix, axis), step = pat[axis + 'Dist'] || 0;
-      var next = axis === 'x' ? nearest(c0.u + step, c0.v) : nearest(c0.u + (pat.style === 'honeycomb' ? (pat.xDist || 0) / 2 : 0), c0.v + step);
-      if (mode === 'gap') {
-        var gap = next && closest(next);
-        if (gap) axes.push({ gap: gap, text: label(pat[axis + 'Gap']) });
-        return;
-      }
+      var mode = modes[axis], step = pat[axis + 'Dist'] || 0;
       // Extent runs between the outermost copies' centers, Overall between
-      // their outer edges.
+      // their outer edges, Spacing from the first copy along to its
+      // neighbour. Of copies level along the axis, those on the measure's
+      // side (across it: v for X, u for Y).
+      var along = function(c) { return axis === 'x' ? c.u : c.v; }, across = function(c) { return (axis === 'x' ? c.v : c.u) * (far ? 1 : -1); };
       var lowC = c0, highC = c0;
       copies.forEach(function(c) {
-        if (axis === 'x' ? c.u < lowC.u : c.v < lowC.v) lowC = c;
-        if (axis === 'x' ? c.u > highC.u : c.v > highC.v) highC = c;
+        var lo = along(c) - along(lowC), hi = along(c) - along(highC);
+        if (lo < -1e-9 || (lo < 1e-9 && across(c) > across(lowC))) lowC = c;
+        if (hi > 1e-9 || (hi > -1e-9 && across(c) > across(highC))) highC = c;
       });
-      var ends = mode === 'overall' ? (axis === 'x' ? [lowU, highU] : [lowV, highV]) : mode === 'extent' ? [lowC, highC] : [c0, next];
+      var start = far ? lowC : c0, s1 = far ? Math.abs(step) : step;
+      var next = axis === 'x' ? nearest(start, 'x', start.u + s1, start.v)
+                              : nearest(start, 'y', start.u + (pat.style === 'honeycomb' ? (pat.xDist || 0) / 2 : 0), start.v + s1);
+      if (mode === 'gap') {
+        var gap = next && closest(start, next);
+        if (gap) axes.push({ axis: axis, mode: mode, value: pat[axis + 'Gap'], gap: gap });
+        return;
+      }
+      var ends = mode === 'overall' ? (axis === 'x' ? [lowU, highU] : [lowV, highV]) : mode === 'extent' ? [lowC, highC] : [start, next];
       if (!ends[0] || !ends[1]) return;
-      var text = label(mode === 'overall' ? pat[axis + 'Overall'] : step);
       if (mode === 'overall') {
         ends = axis === 'x' ? [{ u: box.u0, v: lowU.v }, { u: box.u1, v: highU.v }] : [{ u: lowV.u, v: box.v0 }, { u: highV.u, v: box.v1 }];
       }
-      axes.push({ axis: axis, ends: ends, text: text });
+      axes.push({ axis: axis, mode: mode, value: mode === 'overall' ? pat[axis + 'Overall'] : step, centers: mode !== 'overall',
+                  ends: ends.map(function(e) { return { u: e.u, v: e.v }; }) });
     });
-    if (!axes.length) return null;
+    return axes.length ? { ca: ca, sa: sa, box: box, axes: axes } : null;
+  }
+  // The axes measured for a tab's pattern, its first copy's center at
+  // `first` (program coordinates). Kept for the last few calls: the
+  // Pattern card's preview and the big top view ask for the same.
+  var patternDimCache = [];
+  function patternDimsFor(prefix, gen, params, first, far) {
+    var pat = params.pattern;
+    if (!pat || !pat.enabled || !/^(linear|honeycomb|grid)$/.test(pat.style || 'linear')) return null;
+    var modes = { x: patternAxisMode(prefix, 'x'), y: patternAxisMode(prefix, 'y') };
+    var grid = pat.style === 'grid';
+    var lg = grid ? null : patternRadiusGeom(prefix, params);
+    if (!grid && !lg) return null;
+    var key = JSON.stringify([pat, modes, first, !!far, grid ? Math.max(params.width || 0, params.bitDiameter || 0) : patternGeomKey(prefix, params)]);
+    for (var i = 0; i < patternDimCache.length; i++) if (patternDimCache[i].key === key) return patternDimCache[i].dims;
+    var local = [];
+    if (lg) lg.edges.forEach(function(q) {
+      var n = q.r === undefined ? 24 : Math.max(8, Math.ceil(q.sweep / (Math.PI / 48)));
+      for (var k = 0; k <= n; k++) local.push(patternRadiusPoint(q, k / n));
+    });
+    var dims = patternDimAxes(pat, modes, gen.computePatternPositions(pat), first, local,
+                              grid ? Math.max(params.width || 0, params.bitDiameter || 0) / 2 : lg.grow, far);
+    patternDimCache.unshift({ key: key, dims: dims });
+    patternDimCache.length = Math.min(patternDimCache.length, 4);
+    return dims;
+  }
+  // The first copy's center, in the program's coordinates, from its trace.
+  function patternFirstCenter(prefix, gen, params, trace) {
+    var shape = PATTERN_RADIUS_SHAPES[prefix];
+    if (shape && (params.pattern || {}).style !== 'grid') {
+      var off = gen.shapeOriginOffset(shape, params);
+      return { x: -off.x, y: -off.y };
+    }
+    return trace.plunges[0] || null;
+  }
+
+  // The Pattern card's own preview: X below the copies and Y to their
+  // left, each with extension lines; Gap across the gap. Returns, for a
+  // drawing scale, the points to keep in view and the SVG.
+  function patternDims(prefix, gen, params, trace) {
+    var pat = params.pattern;
+    if (!pat || !pat.enabled || (pat.style !== 'linear' && pat.style !== 'honeycomb')) return null;
+    var first = patternFirstCenter(prefix, gen, params, trace);
+    var dm = first && patternDimsFor(prefix, gen, params, first);
+    if (!dm) return null;
+    var ca = dm.ca, sa = dm.sa, box = dm.box;
+    var W = function(u, v) { return { x: u * ca - v * sa, y: u * sa + v * ca }; };
+    var label = function(v) { return roundDisplay(Math.abs(v)); };
+    var axes = dm.axes.map(function(d) { return d.gap ? { gap: d.gap, text: label(d.value) } : { axis: d.axis, ends: d.ends, text: label(d.value) }; });
     return function(scale) {
       var out = 6 / scale, labelOut = 11 / scale, pts = [], svg = '';
       var arr = 'marker-start="url(#qc-' + prefix + '-pat-arr)" marker-end="url(#qc-' + prefix + '-pat-arr)"';
@@ -8928,6 +8996,54 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       });
       return { points: pts.map(function(p) { return W(p.u, p.v); }), svg: function(X, Y) { return parts.map(function(f) { return f(X, Y); }).join(''); } };
     };
+  }
+
+  // The big top views (each shape's, Drill's): what the X / Y menus set,
+  // drawn over the copies so it shows where it starts and stops, with the
+  // number typed in a pill. X above the copies, Y to their right (the
+  // shape's own sizes are below and to the left); a Gap across the gap.
+  // Spacing and Extent end at copy centers, marked with a dot. `P` takes a
+  // point in the program's coordinates to the view's; `s` is view units
+  // per mm (or inch); `o` the classes and marker id to draw with.
+  function patternViewDims(prefix, params, first, P, s, o) {
+    var pat = params.pattern;
+    if (!pat || !pat.enabled || !first) return '';
+    var dm;
+    try { dm = patternDimsFor(prefix, makeQuickCutGenerator(state.isImperial), params, first, true); } catch (e) { dm = null; }
+    if (!dm) return '';
+    var ca = dm.ca, sa = dm.sa, box = dm.box, F = function(v) { return v.toFixed(2); };
+    var at = function(e) { return P({ x: e.u * ca - e.v * sa, y: e.u * sa + e.v * ca }); };
+    var arr = ' marker-start="url(#' + o.marker + ')" marker-end="url(#' + o.marker + ')"';
+    var seg = function(cls, a, b, extra) { return '<line class="' + cls + '" x1="' + F(a.x) + '" y1="' + F(a.y) + '" x2="' + F(b.x) + '" y2="' + F(b.y) + '"' + (extra || '') + '/>'; };
+    // `aside`: the value beside the line (a Gap's, often shorter than its
+    // pill), on the side away from the copies' middle.
+    var mid = at({ u: (box.u0 + box.u1) / 2, v: (box.v0 + box.v1) / 2 });
+    var dim = function(a, b, value, aside) {
+      var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+      var len = Math.hypot(b.x - a.x, b.y - a.y) || 1, tx = (b.x - a.x) / len, ty = (b.y - a.y) / len;
+      if (aside) {
+        var nx = -ty, ny = tx;
+        if (nx * (mx - mid.x) + ny * (my - mid.y) < 0) { nx = -nx; ny = -ny; }
+        mx += nx * 3.4; my += ny * 3.4;
+      }
+      if (ang > 90) ang -= 180; if (ang <= -90) ang += 180;
+      // slidePatternPills moves it along the line off X0 Y0's arrows.
+      var slide = !aside && o.avoid ? ' data-pat-line="' + [a.x, a.y, b.x, b.y, o.avoid.x, o.avoid.y].map(F).join(' ') + '"' : '';
+      return seg(o.line, a, b, arr) + '<text class="' + o.text + '" x="' + F(mx) + '" y="' + F(my) + '" text-anchor="middle" dominant-baseline="central"' + slide +
+        (Math.abs(ang) > 0.01 ? ' transform="rotate(' + F(ang) + ' ' + F(mx) + ' ' + F(my) + ')"' : '') + '>' + roundDisplay(Math.abs(value || 0)) + ' ' + state.unitLabel + '</text>';
+    };
+    var out = (o.off || 5.5) / s, over = 1.5 / s;
+    return dm.axes.map(function(d) {
+      if (d.gap) return dim(at(d.gap.a), at(d.gap.b), d.value, true);
+      var x = d.axis === 'x', lineAt = x ? box.v1 + out : box.u1 + out;
+      var on = function(e, k) { return x ? { u: e.u, v: lineAt + (k || 0) } : { u: lineAt + (k || 0), v: e.v }; };
+      var svg = '';
+      d.ends.forEach(function(e) {
+        svg += seg(o.ext, at(e), at(on(e, over)));
+        if (d.centers) { var c = at(e); svg += '<circle class="qc-pat-dim-dot" cx="' + F(c.x) + '" cy="' + F(c.y) + '" r="0.9"/>'; }
+      });
+      return svg + dim(at(on(d.ends[0])), at(on(d.ends[1])), d.value);
+    }).join('');
   }
 
   // SVG text doesn't wrap, so the caption is short lines, one per tspan.
@@ -13684,27 +13800,9 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         ext([x - 1, y], [x - off - 1.5, y], Th) + ext([x - 1, y + h], [x - off - 1.5, y + h], Th) +
         dimSvg([x - off, y + h], [x - off, y], roundDisplay(H), Th);
     }
-    // A straight grid's X / Y spacing between the first copies' centers,
-    // in the stock's top and right margins (as Drill shows its spacing).
-    var pat = params.pattern;
-    if (copies.length > 1 && pat && (pat.style || 'linear') === 'linear' && !(+pat.angle)) {
-      var cs = copies.map(function(q, i) { return V(mpt(i, 0, 0)); });
-      var xs = Array.from(new Set(cs.map(function(c) { return +c.x.toFixed(3); }))).sort(function(a, b) { return a - b; });
-      var ys = Array.from(new Set(cs.map(function(c) { return +c.y.toFixed(3); }))).sort(function(a, b) { return a - b; });
-      var sd = function(p, q, value) {
-        var mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, vert = p[0] === q[0];
-        return '<line class="qc-shp-dim" x1="' + F(p[0]) + '" y1="' + F(p[1]) + '" x2="' + F(q[0]) + '" y2="' + F(q[1]) + '" marker-start="url(#qc-shp-da)" marker-end="url(#qc-shp-da)"/>' +
-          '<text class="qc-shp-dimtext" x="' + F(mx) + '" y="' + F(my) + '" text-anchor="middle" dominant-baseline="central"' +
-          (vert ? ' transform="rotate(-90 ' + F(mx) + ' ' + F(my) + ')"' : '') + '>' + value + ' ' + u + '</text>';
-      };
-      var ty = syA + M / 2, rx = sxB - M / 2;
-      if (xs.length > 1) dims += '<line class="qc-shp-ext" x1="' + F(xs[0]) + '" y1="' + F(ty - 1.5) + '" x2="' + F(xs[0]) + '" y2="' + F(ys[0]) + '"/>' +
-        '<line class="qc-shp-ext" x1="' + F(xs[1]) + '" y1="' + F(ty - 1.5) + '" x2="' + F(xs[1]) + '" y2="' + F(ys[0]) + '"/>' +
-        sd([xs[0], ty], [xs[1], ty], roundDisplay(+(Math.abs(xs[1] - xs[0]) / s).toFixed(2)));
-      if (ys.length > 1) dims += '<line class="qc-shp-ext" x1="' + F(rx + 1.5) + '" y1="' + F(ys[ys.length - 1]) + '" x2="' + F(xs[xs.length - 1]) + '" y2="' + F(ys[ys.length - 1]) + '"/>' +
-        '<line class="qc-shp-ext" x1="' + F(rx + 1.5) + '" y1="' + F(ys[ys.length - 2]) + '" x2="' + F(xs[xs.length - 1]) + '" y2="' + F(ys[ys.length - 2]) + '"/>' +
-        sd([rx, ys[ys.length - 1]], [rx, ys[ys.length - 2]], roundDisplay(+(Math.abs(ys[ys.length - 1] - ys[ys.length - 2]) / s).toFixed(2)));
-    }
+    // What the pattern's X / Y menus set, where it starts and stops.
+    if (copies.length > 1) dims += patternViewDims('rect', params, { x: 0, y: 0 }, V, s, { line: 'qc-shp-dim', ext: 'qc-shp-ext', text: 'qc-shp-dimtext', marker: 'qc-shp-da',
+                                                                                  avoid: sized ? V(gen.shapeOriginOffset('rectangle', params)) : null });
     var capText = (total > 1 ? total + ' copies · ' : '') + (sized ? roundDisplay(W) + ' × ' + roundDisplay(H) + ' ' + u : '') +
       (chf ? ' · ' + roundDisplay(Math.max(0, num('qc-chamfer-width', 0))) + ' ' + u + ' chamfer'
         : ' · ' + { outer: 'outside cut', inner: 'inside cut', clearing: 'pocket' }[cutType]) +
@@ -13733,6 +13831,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       rectOriginCross();
     svg.setAttribute('viewBox', [sxA - 3, syA - 3, sxB - sxA + 6, syB - syA + 13].map(function(v) { return v.toFixed(2); }).join(' '));
     fitShapeCaption(svg, sxB - sxA + 5);
+    slidePatternPills(svg);
     figPills(svg, '.qc-shp-dimtext, .qc-inset-label');
 
     // The bit going round each copy in turn, on its center line.
@@ -14008,7 +14107,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     function ext(p, q) { return '<line class="qc-shp-ext" x1="' + F(p.x) + '" y1="' + F(p.y) + '" x2="' + F(q.x) + '" y2="' + F(q.y) + '"/>'; }
     var c = { F: F, s: s, L: L, T: T, Tc: Tc, copies: copies, u: u, o: offV / s, dimSvg: dimSvg, ext: ext,
               Tw: Tc(iw), Th: Tc(ih), Tt: Tc(it), segsD: segsD, cutType: cutType, bitD: bitD };
-    var dims = sh.dims(c);
+    var dims = sh.dims(c) + (copies.length > 1 ? patternViewDims(sh.prefix, sh.params, { x: 0, y: 0 }, V, s, { line: 'qc-shp-dim', ext: 'qc-shp-ext', text: 'qc-shp-dimtext', marker: 'qc-' + id + '-da', avoid: V(sh.origin) }) : '');
     var kind = chf ? roundDisplay(Math.max(0, num('qc-chamfer-width', 0))) + ' ' + u + ' chamfer' : { outer: 'outside cut', inner: 'inside cut', clearing: 'pocket', center: 'center line' }[cutType];
     var capText = (total > 1 ? total + ' copies · ' : '') + sh.caption + (kind ? ' · ' + kind : '') +
       ((sh.concentric || []).length ? ' · ' + sh.concentric.length + (sh.concentric.length === 1 ? ' concentric copy' : ' concentric copies') : '') +
@@ -14048,6 +14147,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       (chf ? '' : parts + concentricSvg + over + ideal + ($('qc-' + sh.prefix + '-tabs-enable') ? sh.tabs(c).map(function(segs) { return tabMarks(sh.prefix, segs, segs.real); }).join('') : '')) + dims + cap + bit + origin;
     svg.setAttribute('viewBox', [sxA - 3, syA - 3, sxB - sxA + 6, syB - syA + 13].map(function(v) { return v.toFixed(2); }).join(' '));
     fitShapeCaption(svg, sxB - sxA + 5);
+    slidePatternPills(svg);
     figPills(svg, '.qc-shp-dimtext, .qc-inset-label');
   }
 
@@ -15516,7 +15616,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var dia = chamferOn ? num('qc-chamfer-hole', 0) : num('qc-bit', 0);
     var D = dia > 0 ? dia : 1;
     var gen = makeQuickCutGenerator(state.isImperial);
-    var pattern = readPatternForm('drl');
+    // As the program places them: a Gap or Overall turned into spacings.
+    var drillParams = readDrillForm(), pattern = drillParams.pattern;
     var positions = gen.computePatternPositions(pattern);
     var keys = gen.patternPositionKeys(pattern);
     // Past 50 x 50 the holes merge into a solid block and the SVG gets
@@ -15566,8 +15667,54 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       shapePreviewDefs('qc-drl') + drillStock(minX, maxX, minY, maxY, cx, cy, scale, r) +
       (chamferOn ? drillChamferHoles(positions, cx, cy, scale, r) : holes) +
       drillVisits(positions, cx, cy, scale, chamferOn ? r + chamferW * scale : r, chamferOn ? r : 0) + origin + insetMarks('drl', ox, oy, scale) +
-      (bigView ? drillDims(pattern, positions, minX, maxX, minY, maxY, cx, cy, scale, r, dia, chamferW) : '<text class="qc-shape-dim-label" x="0" y="47" text-anchor="middle">' + text + '</text>') + zoom;
-    if (bigView) figPills(svg, '.qc-drl-dimtext, .qc-inset-label');
+      (bigView ? drillDims(drillParams, positions, minX, maxX, minY, maxY, cx, cy, scale, r, dia, chamferW, { x: ox, y: oy }) : '<text class="qc-shape-dim-label" x="0" y="47" text-anchor="middle">' + text + '</text>') + zoom;
+    if (bigView) { slidePatternPills(svg); figPills(svg, '.qc-drl-dimtext, .qc-inset-label'); }
+  }
+  // A pattern measure's value (patternViewDims) that would sit on X0 Y0's
+  // arrows moves along its line to the nearest spot clear of them, if the
+  // line is long enough. The arrows are drawn in screen pixels (fitAxes),
+  // so this runs once the view is laid out, before figPills.
+  function slidePatternPills(svg) {
+    var ts = svg.querySelectorAll('text[data-pat-line]');
+    if (!ts.length) return;
+    var vb = svg.viewBox && svg.viewBox.baseVal, rc = svg.getBoundingClientRect();
+    if (!vb || !vb.width || !rc.width || !rc.height) return;
+    var upp = Math.max(vb.width / rc.width, vb.height / rc.height);
+    var k = upp * Math.max(0.4, Math.min(1, Math.min(rc.width, rc.height) / 420));
+    ts.forEach(function(t) {
+      var v = t.getAttribute('data-pat-line').split(' ').map(Number), b;
+      try { b = t.getBBox(); } catch (e) { return; }
+      if (!b || !b.width) return;
+      var ax = v[4], ay = v[5], len = Math.hypot(v[2] - v[0], v[3] - v[1]);
+      if (!(len > 0)) return;
+      var tx = (v[2] - v[0]) / len, ty = (v[3] - v[1]) / len, half = (b.width + b.height * 0.9) / 2, th = (b.height + 1) / 2;
+      // The arrows (X right, Y up, the letters past their heads) as
+      // segments, and how close a pill's middle line may come to them.
+      var arms = [[ax, ay, ax + 80 * k, ay], [ax, ay, ax, ay - 80 * k]], room = th + 9 * k;
+      var segDist = function(px, py, q) {
+        var dx = q[2] - q[0], dy = q[3] - q[1], l2 = dx * dx + dy * dy, u = l2 ? Math.max(0, Math.min(1, ((px - q[0]) * dx + (py - q[1]) * dy) / l2)) : 0;
+        return Math.hypot(px - q[0] - u * dx, py - q[1] - u * dy);
+      };
+      var hits = function(c) {
+        for (var i = 0; i <= 8; i++) {
+          var d = (i / 8 * 2 - 1) * half, px = v[0] + tx * (c + d), py = v[1] + ty * (c + d);
+          if (segDist(px, py, arms[0]) < room || segDist(px, py, arms[1]) < room) return true;
+        }
+        return false;
+      };
+      var mid = len / 2;
+      if (!hits(mid)) return;
+      var step = Math.max(len / 80, 0.2);
+      for (var dd = step; dd <= len / 2; dd += step) {
+        var best = [mid - dd, mid + dd].filter(function(c) { return c >= half && c <= len - half && !hits(c); })[0];
+        if (best === undefined) continue;
+        var x = v[0] + tx * best, y = v[1] + ty * best;
+        t.setAttribute('x', x.toFixed(2)); t.setAttribute('y', y.toFixed(2));
+        var tr = t.getAttribute('transform');
+        if (tr) t.setAttribute('transform', tr.replace(/rotate\(([-\d.]+)[^)]*\)/, 'rotate($1 ' + x.toFixed(2) + ' ' + y.toFixed(2) + ')'));
+        return;
+      }
+    });
   }
   // A pill behind each dimension value (sized to the drawn text), the
   // Cutter figures' style.
@@ -15594,29 +15741,19 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     });
   }
   // On the big view: the hole count, size and the box they fill under the
-  // stock, and a straight grid's X / Y spacing on its first gaps (what the
-  // Pattern card's small preview used to show).
-  function drillDims(pattern, positions, minX, maxX, minY, maxY, cx, cy, scale, r, dia, chamferW) {
+  // stock, and what the pattern's X / Y menus set (patternViewDims).
+  function drillDims(params, positions, minX, maxX, minY, maxY, cx, cy, scale, r, dia, chamferW, avoid) {
+    var pattern = params.pattern;
     var u = state.unitLabel, n = positions.length, f = function(v) { return v.toFixed(2); };
     var pad = Math.max(r * 3, 7), bottom = -(minY - cy) * scale + pad;
     var cap = (n > 1 ? n + ' holes · ' : '') + '⌀' + (dia > 0 ? dia : '?') + ' ' + u +
       (chamferW > 0 ? ' · ' + roundDisplay(chamferW) + ' ' + u + ' chamfer' : '');
     var out = '<text class="qc-drl-cap" x="0" y="' + f(Math.min(47, bottom + 6)) + '" text-anchor="middle">' + cap + '</text>';
-    var pat = pattern && pattern.enabled ? pattern : null;
-    if (pat && (pat.style || 'linear') === 'linear' && !(+pat.angle)) {
-      var xs = Array.from(new Set(positions.map(function(p) { return +p.x.toFixed(4); }))).sort(function(a, b) { return a - b; });
-      var ys = Array.from(new Set(positions.map(function(p) { return +p.y.toFixed(4); }))).sort(function(a, b) { return a - b; });
-      var X = function(x) { return (x - cx) * scale; }, Y = function(y) { return -(y - cy) * scale; };
-      var dim = function(x1, y1, x2, y2, label, vertical) {
-        var mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-        // The value in a pill on the line, as on the Cutter figures.
-        return '<line class="qc-drl-dim" x1="' + f(x1) + '" y1="' + f(y1) + '" x2="' + f(x2) + '" y2="' + f(y2) + '" marker-start="url(#qc-drl-da)" marker-end="url(#qc-drl-da)"/>' +
-          '<text class="qc-drl-dimtext" x="' + f(mx) + '" y="' + f(my) + '" text-anchor="middle" dominant-baseline="central"' +
-          (vertical ? ' transform="rotate(-90 ' + f(mx) + ' ' + f(my) + ')"' : '') + '>' + label + ' ' + state.unitLabel + '</text>';
-      };
-      out += '<defs><marker id="qc-drl-da" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" class="qc-fig-accent-fill"/></marker></defs>';
-      if (xs.length > 1) out += dim(X(xs[0]), Y(ys[0]) + r + 3, X(xs[1]), Y(ys[0]) + r + 3, roundDisplay(xs[1] - xs[0]), false);
-      if (ys.length > 1) out += dim(X(xs[0]) - r - 3, Y(ys[0]), X(xs[0]) - r - 3, Y(ys[1]), roundDisplay(ys[1] - ys[0]), true);
+    // What the pattern's X / Y menus set, where it starts and stops.
+    if (pattern && pattern.enabled && n > 1) {
+      out += '<defs><marker id="qc-drl-da" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" class="qc-fig-accent-fill"/></marker></defs>' +
+        patternViewDims('drl', params, positions[0], function(p) { return { x: (p.x - cx) * scale, y: -(p.y - cy) * scale }; }, scale,
+                        { line: 'qc-drl-dim', ext: 'qc-shp-ext', text: 'qc-drl-dimtext', marker: 'qc-drl-da', off: 4 + Math.max(0, r - dia * scale / 2), avoid: avoid });
     }
     return out;
   }
