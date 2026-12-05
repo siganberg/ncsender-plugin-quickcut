@@ -2172,6 +2172,9 @@
   .qc-dims .qc-pat-dim-cross { stroke: var(--color-accent); stroke-width: calc(0.4px * var(--qc-ts, 1)); }
   .qc-dims .qc-dim-hl-copy { fill: none; stroke: var(--color-accent); stroke-width: calc(0.7px * var(--qc-ts, 1)); pointer-events: none; }
   .qc-dims .qc-dim { transition: opacity 0.15s; }
+  /* A value with its field: tap it to go there. */
+  .qc-dims .qc-dim[data-field] :is(.qc-fig-pill, text) { cursor: pointer; }
+  .qc-dims .qc-dim[data-field]:hover .qc-fig-pill { fill: color-mix(in srgb, var(--color-accent) 18%, var(--color-surface)); }
   svg[data-dim-focus="x"] .qc-dims .qc-dim:not([data-axis="x"]),
   svg[data-dim-focus="y"] .qc-dims .qc-dim:not([data-axis="y"]) { opacity: 0.25; }
   /* The Pattern card's preview: its own sizes, solid lines (as the big views'). */
@@ -9017,7 +9020,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         dir = unit(a, b); n = { x: -dir.y, y: dir.x };
         if (n.x * ((a.x + b.x) / 2 - mid.x) + n.y * ((a.y + b.y) / 2 - mid.y) < 0) n = { x: -n.x, y: -n.y };
       }
-      addDim({ kind: 'pat', axis: d.axis, a: a, b: b, dir: dir, n: n, centers: !!d.centers, copies: d.copies,
+      addDim({ kind: 'pat', axis: d.axis, field: 'qc-' + prefix + '-pattern-' + d.axis + '-dist', a: a, b: b, dir: dir, n: n, centers: !!d.centers, copies: d.copies,
                value: roundDisplay(Math.abs(d.value || 0)) + ' ' + state.unitLabel });
     });
   }
@@ -11584,9 +11587,10 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     // back, left or right), from X0 Y0 to the box.
     if (dimLaneSpecs) {
       var o = { x: px, y: py }, u = state.unitLabel;
-      if (sx && ins.x) addDim({ kind: 'off', axis: 'ox', a: o, b: { x: px + sx * ins.x * scale, y: py }, dir: { x: 1, y: 0 },
+      var fy = 'qc-' + prefix + (insetSplit(prefix) ? '-inset-y' : '-inset');
+      if (sx && ins.x) addDim({ kind: 'off', axis: 'ox', field: 'qc-' + prefix + '-inset', a: o, b: { x: px + sx * ins.x * scale, y: py }, dir: { x: 1, y: 0 },
                                 n: { x: 0, y: sy > 0 ? -1 : 1 }, value: roundDisplay(ins.x) + ' ' + u });
-      if (sy && ins.y) addDim({ kind: 'off', axis: 'oy', a: o, b: { x: px, y: py + sy * ins.y * scale }, dir: { x: 0, y: 1 },
+      if (sy && ins.y) addDim({ kind: 'off', axis: 'oy', field: fy, a: o, b: { x: px, y: py + sy * ins.y * scale }, dir: { x: 0, y: 1 },
                                 n: { x: sx < 0 ? 1 : -1, y: 0 }, value: roundDisplay(ins.y) + ' ' + u });
       return '';
     }
@@ -13782,9 +13786,9 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     // lines' starts, out the way they run.
     var lanes = [], pend = [];
     var unitV = function(p, q) { var l = Math.hypot(q.x - p.x, q.y - p.y) || 1; return { x: (q.x - p.x) / l, y: (q.y - p.y) / l }; };
-    function dimSvg(a, b, value, Ti) {
+    function dimSvg(a, b, value, Ti, field) {
       var e = pend.splice(-2);
-      lanes.push({ kind: 'shp', axis: '', a: e[0][0], b: e[1][0], dir: unitV(Ti(a[0], a[1]), Ti(b[0], b[1])), n: unitV(e[0][0], e[0][1]), value: value + ' ' + u });
+      lanes.push({ kind: 'shp', axis: '', field: field, a: e[0][0], b: e[1][0], dir: unitV(Ti(a[0], a[1]), Ti(b[0], b[1])), n: unitV(e[0][0], e[0][1]), value: value + ' ' + u });
       return '';
     }
     function ext(a, b, Ti) { pend.push([Ti(a[0], a[1]), Ti(b[0], b[1])]); return ''; }
@@ -13792,9 +13796,9 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     if (sized) {
       var Tw = Tc(iw), Th = Tc(ih);
       dims = ext([x, y + h + 1], [x, y + h + off + 1.5], Tw) + ext([x + w, y + h + 1], [x + w, y + h + off + 1.5], Tw) +
-        dimSvg([x, y + h + off], [x + w, y + h + off], roundDisplay(W), Tw) +
+        dimSvg([x, y + h + off], [x + w, y + h + off], roundDisplay(W), Tw, 'qc-rect-width') +
         ext([x - 1, y], [x - off - 1.5, y], Th) + ext([x - 1, y + h], [x - off - 1.5, y + h], Th) +
-        dimSvg([x - off, y + h], [x - off, y], roundDisplay(H), Th);
+        dimSvg([x - off, y + h], [x - off, y], roundDisplay(H), Th, 'qc-rect-height');
     }
     // What the pattern's X / Y menus set, where it starts and stops.
     dimLaneSpecs = lanes;
@@ -14107,10 +14111,12 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     // is drawn where it is.
     var lanes = [], pend = [];
     var unitV = function(p, q) { var l = Math.hypot(q.x - p.x, q.y - p.y) || 1; return { x: (q.x - p.x) / l, y: (q.y - p.y) / l }; };
-    function dimSvg(p, q, value) {
+    // `field`: the input it's typed in (a tap on it goes there); `faint`:
+    // worked out, not typed (a triangle's other sides).
+    function dimSvg(p, q, value, field, faint) {
       if (pend.length >= 2) {
         var e = pend.splice(-2);
-        lanes.push({ kind: 'shp', axis: '', a: e[0][0], b: e[1][0], dir: unitV(p, q), n: unitV(e[0][0], e[0][1]), value: value + ' ' + u });
+        lanes.push({ kind: 'shp', axis: '', field: field, faint: faint, a: e[0][0], b: e[1][0], dir: unitV(p, q), n: unitV(e[0][0], e[0][1]), value: value + ' ' + u });
         return '';
       }
       var mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, ang = Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI;
@@ -14211,10 +14217,10 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   }
   // A diameter: its dashed circle, and the arrows past the shape's edge
   // `y` (under the front-most copy; with `above`, over the back-most one).
-  function circleDim(c, r, y, value, above) {
+  function circleDim(c, r, y, value, above, field) {
     var Ti = above ? c.Tt : c.Tw, L = c.L, s = c.s, k = Ti(0, 0), at = above ? y + c.o : y - c.o, end = above ? at + 1.5 / s : at - 1.5 / s;
     return '<circle class="qc-shp-ext qc-shp-dimcircle" cx="' + c.F(k.x) + '" cy="' + c.F(k.y) + '" r="' + c.F(r * s) + '" fill="none"/>' +
-      c.ext(L(Ti, -r, 0), L(Ti, -r, end)) + c.ext(L(Ti, r, 0), L(Ti, r, end)) + c.dimSvg(L(Ti, -r, at), L(Ti, r, at), value);
+      c.ext(L(Ti, -r, 0), L(Ti, -r, end)) + c.ext(L(Ti, r, 0), L(Ti, r, end)) + c.dimSvg(L(Ti, -r, at), L(Ti, r, at), value, field);
   }
   // A regular polygon in the top view: its corners from the generator's
   // layout (Start Angle in them), grown or shrunk with convexOutline.
@@ -14256,12 +14262,12 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       // What the size measures: the circle through the corners or touching
       // the flats, or the front-most edge, dimensioned outside it.
       dims: function(c) {
-        if (sizeMode !== 'edge') return circleDim(c, sizeMode === 'flats' ? apothem : R, box.y0, roundDisplay(params.sizeValue || 2 * R));
+        if (sizeMode !== 'edge') return circleDim(c, sizeMode === 'flats' ? apothem : R, box.y0, roundDisplay(params.sizeValue || 2 * R), false, 'qc-poly-diameter');
         var e = 0;
         for (var k = 1; k < n; k++) if (part[k].y + part[(k + 1) % n].y < part[e].y + part[(e + 1) % n].y) e = k;
         var a = part[e], b = part[(e + 1) % n], nx = normals[e].x, ny = normals[e].y, o = c.o, s = c.s;
         var at = function(p, k2) { return c.L(c.Tw, p.x + nx * k2, p.y + ny * k2); };
-        return c.ext(at(a, 1 / s), at(a, o + 1.5 / s)) + c.ext(at(b, 1 / s), at(b, o + 1.5 / s)) + c.dimSvg(at(a, o), at(b, o), roundDisplay(params.sizeValue));
+        return c.ext(at(a, 1 / s), at(a, o + 1.5 / s)) + c.ext(at(b, 1 / s), at(b, o + 1.5 / s)) + c.dimSvg(at(a, o), at(b, o), roundDisplay(params.sizeValue), 'qc-poly-diameter');
       },
       tabs: function(c) {
         var r = Math.max(0, num('qc-bit', 0)) / 2;
@@ -14300,7 +14306,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       origin: gen.shapeOriginOffset('polygon', params),
       // Its Diameter (through the points) and Inner Diameter, one under the
       // other.
-      dims: function(c) { return circleDim(c, D / 2, box.y0, roundDisplay(D)) + circleDim(c, d / 2, box.y1, roundDisplay(d), true); },
+      dims: function(c) { return circleDim(c, D / 2, box.y0, roundDisplay(D), false, 'qc-poly-diameter') + circleDim(c, d / 2, box.y1, roundDisplay(d), true, 'qc-poly-inner'); },
       tabs: function(c) {
         var r = Math.max(0, num('qc-bit', 0)) / 2;
         return tabsAlong(c, gen.starOutline(params, cutType === 'outer' ? r : -r), cutType);
@@ -14363,7 +14369,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
           var a = { x: pc.x0 - ux, y: pc.y0 - uy }, b = { x: pc.x1 + ux, y: pc.y1 + uy };
           return c.ext(L(Tw, a.x + nx * half, a.y + ny * half), L(Tw, a.x + nx * (k + 1.5 / s), a.y + ny * (k + 1.5 / s))) +
             c.ext(L(Tw, b.x + nx * half, b.y + ny * half), L(Tw, b.x + nx * (k + 1.5 / s), b.y + ny * (k + 1.5 / s))) +
-            c.dimSvg(L(Tw, a.x + nx * k, a.y + ny * k), L(Tw, b.x + nx * k, b.y + ny * k), roundDisplay(params.length));
+            c.dimSvg(L(Tw, a.x + nx * k, a.y + ny * k), L(Tw, b.x + nx * k, b.y + ny * k), roundDisplay(params.length), 'qc-slt-length');
         }
         var am = (pc.a0 + pc.a1) / 2, ctr = L(Tw, acx, acy), mid = L(Tw, acx + pc.r * Math.cos(am), acy + pc.r * Math.sin(am));
         // Without the center in view: the radius in a pill inside the arc.
@@ -14456,7 +14462,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         var Tw = c.Tw, L = c.L, s = c.s, k = r + c.o, out = '';
         if (Ls > 0) {
           var at = function(p, d) { return L(Tw, p.x + nx * d, p.y + ny * d); };
-          out += c.ext(at(H, r + 1 / s), at(H, k + 1.5 / s)) + c.ext(at(E, rs + 1 / s), at(E, k + 1.5 / s)) + c.dimSvg(at(H, k), at(E, k), roundDisplay(Ls));
+          out += c.ext(at(H, r + 1 / s), at(H, k + 1.5 / s)) + c.ext(at(E, rs + 1 / s), at(E, k + 1.5 / s)) + c.dimSvg(at(H, k), at(E, k), roundDisplay(Ls), 'qc-key-length');
         }
         var q = L(Tw, H.x - ux * (r + 5 / s), H.y - uy * (r + 5 / s));
         return out + '<text class="qc-shp-dimtext" x="' + c.F(q.x) + '" y="' + c.F(q.y) + '" text-anchor="middle" dominant-baseline="central">⌀' + roundDisplay(D) + ' ' + c.u + '</text>';
@@ -14513,14 +14519,14 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         var Tw = c.Tw, Th = c.Th, o = c.o, L = c.L, s = c.s, ext = c.ext, dimSvg = c.dimSvg;
         var bl = smooth ? box.x0 : part[0].x, br = smooth ? box.x1 : part[1].x;
         var out = ext(L(Tw, bl, box.y0 - 1 / s), L(Tw, bl, box.y0 - o - 1.5 / s)) + ext(L(Tw, br, box.y0 - 1 / s), L(Tw, br, box.y0 - o - 1.5 / s)) +
-          dimSvg(L(Tw, bl, box.y0 - o), L(Tw, br, box.y0 - o), roundDisplay(br - bl)) +
+          dimSvg(L(Tw, bl, box.y0 - o), L(Tw, br, box.y0 - o), roundDisplay(br - bl), 'qc-rect-width') +
           ext(L(Th, box.x0 - 1 / s, box.y0), L(Th, box.x0 - o - 1.5 / s, box.y0)) + ext(L(Th, box.x0 - 1 / s, box.y1), L(Th, box.x0 - o - 1.5 / s, box.y1)) +
-          dimSvg(L(Th, box.x0 - o, box.y0), L(Th, box.x0 - o, box.y1), roundDisplay(Hb));
+          dimSvg(L(Th, box.x0 - o, box.y0), L(Th, box.x0 - o, box.y1), roundDisplay(Hb), 'qc-rect-height');
         if (params.kind === 'trapezoid') {
           // The top width over the back-most copy, clear of the others.
           var tl = part[3].x, tr = part[2].x, Tt = c.Tt;
           out += ext(L(Tt, tl, box.y1 + 1 / s), L(Tt, tl, box.y1 + o + 1.5 / s)) + ext(L(Tt, tr, box.y1 + 1 / s), L(Tt, tr, box.y1 + o + 1.5 / s)) +
-            dimSvg(L(Tt, tl, box.y1 + o), L(Tt, tr, box.y1 + o), roundDisplay(tr - tl));
+            dimSvg(L(Tt, tl, box.y1 + o), L(Tt, tr, box.y1 + o), roundDisplay(tr - tl), 'qc-rect-top-width');
         }
         return out;
       },
@@ -14571,7 +14577,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         if (nx * ((a.x + e.x) / 2 - mx) + ny * ((a.y + e.y) / 2 - my) < 0) { nx = -nx; ny = -ny; }
         var Ti = facing(nx, ny), at = function(p, k) { return L(Ti, p.x + nx * k, p.y + ny * k); };
         out += ext(at(a, 1 / s), at(a, o + 1.5 / s)) + ext(at(e, 1 / s), at(e, o + 1.5 / s)) +
-          faint(dimSvg(at(a, o), at(e, o), roundDisplay(sides[i])), sideTyped[i]);
+          dimSvg(at(a, o), at(e, o), roundDisplay(sides[i]), sideTyped[i] ? ['qc-rect-width', 'qc-rect-tri-right', 'qc-rect-tri-left'][i] : null, !sideTyped[i]);
       });
       v.forEach(function(p, i) {
         var a = v[(i + 2) % 3], e = v[(i + 1) % 3], la = Math.hypot(a.x - p.x, a.y - p.y) || 1, lb = Math.hypot(e.x - p.x, e.y - p.y) || 1;
@@ -14622,7 +14628,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       dims: function(c) {
         var Tw = c.Tw, o = c.o, L = c.L, s = c.s;
         return c.ext(L(Tw, -R, -1 / s), L(Tw, -R, -R - o - 1.5 / s)) + c.ext(L(Tw, R, -1 / s), L(Tw, R, -R - o - 1.5 / s)) +
-          c.dimSvg(L(Tw, -R, -R - o), L(Tw, R, -R - o), roundDisplay(D));
+          c.dimSvg(L(Tw, -R, -R - o), L(Tw, R, -R - o), roundDisplay(D), 'qc-circ-diameter');
       },
       // On every copy, the cut starting at its rightmost point, as long as
       // the tool path (what tabIntervals spaces the tabs along).
@@ -15834,7 +15840,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       part += '<rect class="qc-fig-pill qc-fig-pill--small' + (muted ? ' qc-dim-pill-muted' : '') + '" x="' + F(c.x - z.w / 2) + '" y="' + F(c.y - z.h / 2) +
         '" width="' + F(z.w) + '" height="' + F(z.h) + '" rx="' + F(z.h / 2) + '"/>' +
         '<text class="' + o.text + ' qc-on-pill qc-lane" x="' + F(c.x) + '" y="' + F(c.y) + '" text-anchor="middle" dominant-baseline="central">' + sp.value + '</text>';
-      out += '<g class="qc-dim qc-dim-' + sp.kind + '" data-axis="' + (sp.axis || '') + '">' + part + '</g>';
+      out += '<g class="qc-dim qc-dim-' + sp.kind + (sp.faint ? ' qc-tri-derived' : '') + '" data-axis="' + (sp.axis || '') + '"' +
+        (sp.field ? ' data-field="' + sp.field + '"' : '') + '>' + part + '</g>';
     });
     g.innerHTML = out;
     if (!grow || !isFinite(bx.x0)) return;
@@ -15868,6 +15875,26 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       set(m ? m[1] : '');
     });
     ROOT.addEventListener('focusout', function() { set(''); });
+    // A tap on a dimension's value goes to the field it's typed in (an
+    // enlarged view closes first). Caught before the preview's own taps,
+    // drags and zoom.
+    var fieldOf = function(e) {
+      var t = e.target, g = t && t.closest && t.closest('.qc-dims .qc-dim[data-field]');
+      if (!g || !t.matches('rect.qc-fig-pill, text')) return null;
+      var el = $(g.getAttribute('data-field'));
+      return el && !el.disabled && el.getClientRects().length ? el : null;
+    };
+    ROOT.addEventListener('pointerdown', function(e) { if (fieldOf(e)) e.stopPropagation(); }, true);
+    ROOT.addEventListener('click', function(e) {
+      var el = fieldOf(e);
+      if (!el) return;
+      e.preventDefault(); e.stopPropagation();
+      var cell = e.target.closest('.qc-preview-big');
+      if (cell) setPreviewEnlarged(cell, false);
+      el.focus();
+      if (el.select) el.select();
+      if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    }, true);
   }
 
   // The values a big top view still draws where they are (corner radii, a
