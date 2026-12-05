@@ -150,3 +150,21 @@ test('Nothing to measure: one copy, a circle pattern, pattern off', () => {
   const one = measure(pattern({ yCount: 1 }), { x: 'spacing', y: 'spacing' });
   assert.deepEqual(one.axes.map(a => a.axis), ['x']);
 });
+
+test('The copies each measure is taken from (outlined on the view)', () => {
+  const pat = pattern();
+  const pos = gen.computePatternPositions(pat);
+  const idx = (u, v) => pos.findIndex(p => Math.abs(p.x - pos[0].x - u) < 1e-9 && Math.abs(p.y - pos[0].y - v) < 1e-9);
+  // Spacing and Gap: the measured copy and its neighbour (big views: back row, right column).
+  for (const m of ['spacing', 'gap']) {
+    const dm = measure(pattern(m === 'gap' ? { xGap: 20, yGap: 14 } : {}), { x: m, y: m }, box(10, 6), 0, true);
+    assert.deepEqual(dm.axes[0].copies, [idx(0, 60), idx(30, 60)], m + ' x');
+    assert.deepEqual(dm.axes[1].copies, [idx(60, 0), idx(60, 20)], m + ' y');
+  }
+  // Extent and Overall: the outermost copies.
+  const ex = measure(pattern({ xExtent: true, xDist: 60, yExtent: true, yDist: 60 }), { x: 'extent', y: 'extent' }, box(10, 6), 0, true);
+  assert.deepEqual([...ex.axes[0].copies].sort(), [idx(0, 60), idx(60, 60)].sort(), 'extent x');
+  const ov = measure(pattern({ xOverall: 70, yOverall: 66 }), { x: 'overall', y: 'overall' }, box(10, 6), 0, true);
+  const us = ov.axes[0].copies.map(i => pos[i].x - pos[0].x).sort((a, b) => a - b);
+  assert.deepEqual(us, [0, 60], 'overall x: leftmost and rightmost columns');
+});

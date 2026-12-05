@@ -2163,7 +2163,17 @@
   .qc-shp-big .qc-shp-dim { stroke: var(--color-accent); stroke-width: 0.45; fill: none; }
   .qc-shp-big .qc-shp-ext, .qc-drl-big .qc-shp-ext { stroke: var(--color-text-secondary); stroke-width: 0.25; opacity: 0.7; }
   /* A pattern measure that ends at a copy's center marks the center. */
-  :is(.qc-shp-big, .qc-drl-big) .qc-pat-dim-dot { fill: var(--color-accent); stroke: none; }
+  /* Dimensions in lanes (layoutDims): the pattern's accent, the shape's
+     sizes and X0 Y0's offsets grey; the copies measured outlined; a
+     focused pattern field's measure stands out. */
+  :is(.qc-shp-big, .qc-drl-big) :is(.qc-shp-dim, .qc-drl-dim).qc-dim-muted { stroke: var(--color-text-secondary); }
+  :is(.qc-shp-big, .qc-drl-big) .qc-dim-muted-fill { fill: var(--color-text-secondary); }
+  :is(.qc-shp-big, .qc-drl-big) .qc-fig-pill.qc-dim-pill-muted { stroke: var(--color-text-secondary); }
+  :is(.qc-shp-big, .qc-drl-big) .qc-pat-dim-cross { stroke: var(--color-accent); stroke-width: calc(0.4px * var(--qc-ts, 1)); }
+  :is(.qc-shp-big, .qc-drl-big) .qc-dim-hl-copy { fill: none; stroke: var(--color-accent); stroke-width: calc(0.7px * var(--qc-ts, 1)); pointer-events: none; }
+  :is(.qc-shp-big, .qc-drl-big) .qc-dim { transition: opacity 0.15s; }
+  :is(.qc-shp-big, .qc-drl-big) svg[data-dim-focus="x"] .qc-dim:not([data-axis="x"]),
+  :is(.qc-shp-big, .qc-drl-big) svg[data-dim-focus="y"] .qc-dim:not([data-axis="y"]) { opacity: 0.25; }
   .qc-shp-big .qc-shp-dimtext { font-size: 2.6px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .qc-shp-big .qc-shp-cap { fill: var(--color-text-secondary); font-size: 3.4px; font-weight: 600; letter-spacing: 0.02em; }
   .qc-shp-big .qc-fig-pill--small { stroke-width: 0.4; }
@@ -4325,6 +4335,7 @@
     $('qc-material').addEventListener('change', applyMaterialLook);
     wirePatternStyleSwitches();
     watchAxes();
+    wireDimFocus();
     watchAutosave();
     $('qc-bit').closest('.qc-field').querySelector('.qc-bit-label').addEventListener('click', function(evt) {
       evt.preventDefault();
@@ -8485,6 +8496,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     svg.style.setProperty('--qc-ts', (svg.qcTextScale || 1) / s);
     svg.classList.toggle('qc-zoomed', s > 1);
     fitAxes(svg);
+    if (svg.qcDims) layoutDims(svg, false);
     if (svg.qcPillSel) relayoutPills(svg); else fitPills(svg);
     var cell = svg.closest('.qc-shape-preview-cell'), lv = cell && cell.querySelector('.qc-zoom-level');
     if (lv) lv.textContent = (Math.round(s * 10) / 10) + '×';
@@ -8821,12 +8833,12 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     }
     if (pat.style !== 'linear' && pat.style !== 'honeycomb') return null;
     if (!local || !local.length) return null;
-    var copies = positions.map(function(p) {
+    var copies = positions.map(function(p, i) {
       var t = (p.rotDeg || 0) * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t);
       var cx = first.x + p.x - positions[0].x, cy = first.y + p.y - positions[0].y;
-      return { u: U(cx, cy), v: V(cx, cy), pts: local.map(function(q) {
+      return { i: i, u: U(cx, cy), v: V(cx, cy), pts: local.map(function(q) {
         var x = cx + q.u * ct - q.v * st, y = cy + q.u * st + q.v * ct;
-        return { u: U(x, y), v: V(x, y) };
+        return { u: U(x, y), v: V(x, y), ci: i };
       }) };
     });
     var box = { u0: Infinity, v0: Infinity, u1: -Infinity, v1: -Infinity };
@@ -8905,16 +8917,18 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
                               : nearest(start, 'y', start.u + (pat.style === 'honeycomb' ? (pat.xDist || 0) / 2 : 0), start.v + s1);
       if (mode === 'gap') {
         var gap = next && closest(start, next);
-        if (gap) axes.push({ axis: axis, mode: mode, value: pat[axis + 'Gap'], gap: gap });
+        if (gap) axes.push({ axis: axis, mode: mode, value: pat[axis + 'Gap'], gap: gap, copies: [start.i, next.i] });
         return;
       }
       var ends = mode === 'overall' ? (axis === 'x' ? [lowU, highU] : [lowV, highV]) : mode === 'extent' ? [lowC, highC] : [start, next];
       if (!ends[0] || !ends[1]) return;
+      // The copies it's taken from (each end's).
+      var from = ends.map(function(e) { return e.ci != null ? e.ci : e.i; });
       if (mode === 'overall') {
         ends = axis === 'x' ? [{ u: box.u0, v: lowU.v }, { u: box.u1, v: highU.v }] : [{ u: lowV.u, v: box.v0 }, { u: highV.u, v: box.v1 }];
       }
       axes.push({ axis: axis, mode: mode, value: mode === 'overall' ? pat[axis + 'Overall'] : step, centers: mode !== 'overall',
-                  ends: ends.map(function(e) { return { u: e.u, v: e.v }; }) });
+                  ends: ends.map(function(e) { return { u: e.u, v: e.v }; }), copies: from });
     });
     return axes.length ? { ca: ca, sa: sa, box: box, axes: axes } : null;
   }
@@ -8999,56 +9013,33 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   }
 
   // The big top views (each shape's, Drill's): what the X / Y menus set,
-  // drawn so it shows where it starts and stops, with the number typed in
-  // a pill. X above the copies, Y to their right (the shape's own sizes are
-  // below and to the left), a Gap too, with lines down to the gap's edges;
-  // a Gap that runs on a slant (Honeycomb rows) across the gap itself.
-  // Spacing and Extent end at copy centers, marked with a dot. `P` takes a
-  // point in the program's coordinates to the view's; `s` is view units
-  // per mm (or inch); `o` the classes and marker id to draw with.
-  function patternViewDims(prefix, params, first, P, s, o) {
+  // as dimensions in the lanes (addDim): X above the copies, Y to their
+  // right, along the rows when they're turned; a Gap on a slant (Honeycomb
+  // rows) across the gap, in its own lane. Spacing and Extent run between
+  // copy centers, Overall and Gap between edges; the copies it's taken
+  // from are outlined. `P` takes a point in the program's coordinates to
+  // the view's.
+  function patternViewDims(prefix, params, first, P) {
     var pat = params.pattern;
-    if (!pat || !pat.enabled || !first) return '';
+    if (!pat || !pat.enabled || !first) return;
     var dm;
     try { dm = patternDimsFor(prefix, makeQuickCutGenerator(state.isImperial), params, first, true); } catch (e) { dm = null; }
-    if (!dm) return '';
-    var ca = dm.ca, sa = dm.sa, box = dm.box, F = function(v) { return v.toFixed(2); };
+    if (!dm) return;
+    var ca = dm.ca, sa = dm.sa, box = dm.box;
     var at = function(e) { return P({ x: e.u * ca - e.v * sa, y: e.u * sa + e.v * ca }); };
-    var arr = ' marker-start="url(#' + o.marker + ')" marker-end="url(#' + o.marker + ')"';
-    var seg = function(cls, a, b, extra) { return '<line class="' + cls + '" x1="' + F(a.x) + '" y1="' + F(a.y) + '" x2="' + F(b.x) + '" y2="' + F(b.y) + '"' + (extra || '') + '/>'; };
-    // `aside`: the value beside the line (a Gap's, often shorter than its
-    // pill), on the side away from the copies' middle.
+    var unit = function(p, q) { var l = Math.hypot(q.x - p.x, q.y - p.y) || 1; return { x: (q.x - p.x) / l, y: (q.y - p.y) / l }; };
+    var o = at({ u: 0, v: 0 }), du = unit(o, at({ u: 1, v: 0 })), dv = unit(o, at({ u: 0, v: 1 }));
     var mid = at({ u: (box.u0 + box.u1) / 2, v: (box.v0 + box.v1) / 2 });
-    var dim = function(a, b, value, aside) {
-      var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
-      var len = Math.hypot(b.x - a.x, b.y - a.y) || 1, tx = (b.x - a.x) / len, ty = (b.y - a.y) / len;
-      if (aside) {
-        var nx = -ty, ny = tx;
-        if (nx * (mx - mid.x) + ny * (my - mid.y) < 0) { nx = -nx; ny = -ny; }
-        mx += nx * 3.4; my += ny * 3.4;
+    dm.axes.forEach(function(d) {
+      var x = d.axis === 'x', e = d.gap ? [d.gap.a, d.gap.b] : d.ends, a = at(e[0]), b = at(e[1]);
+      var dir = x ? du : dv, n = x ? dv : du;
+      if (d.gap && Math.abs(x ? e[0].v - e[1].v : e[0].u - e[1].u) > 1e-6) {
+        dir = unit(a, b); n = { x: -dir.y, y: dir.x };
+        if (n.x * ((a.x + b.x) / 2 - mid.x) + n.y * ((a.y + b.y) / 2 - mid.y) < 0) n = { x: -n.x, y: -n.y };
       }
-      if (ang > 90) ang -= 180; if (ang <= -90) ang += 180;
-      // placeViewPills moves it off X0 Y0's arrows and the other values.
-      return seg(o.line, a, b, arr) + '<text class="' + o.text + '" x="' + F(mx) + '" y="' + F(my) + '" text-anchor="middle" dominant-baseline="central"' +
-        (Math.abs(ang) > 0.01 ? ' transform="rotate(' + F(ang) + ' ' + F(mx) + ' ' + F(my) + ')"' : '') + '>' + roundDisplay(Math.abs(value || 0)) + ' ' + state.unitLabel + '</text>';
-    };
-    var out = (o.off || 5.5) / s, over = 1.5 / s;
-    return dm.axes.map(function(d) {
-      var x = d.axis === 'x', ends = d.ends;
-      if (d.gap) {
-        var ga = d.gap.a, gb = d.gap.b;
-        if (Math.abs(x ? ga.v - gb.v : ga.u - gb.u) > 1e-6) return dim(at(ga), at(gb), d.value, true);
-        ends = (x ? ga.u <= gb.u : ga.v <= gb.v) ? [ga, gb] : [gb, ga];
-      }
-      var lineAt = x ? box.v1 + out : box.u1 + out;
-      var on = function(e, k) { return x ? { u: e.u, v: lineAt + (k || 0) } : { u: lineAt + (k || 0), v: e.v }; };
-      var svg = '';
-      ends.forEach(function(e) {
-        svg += seg(o.ext, at(e), at(on(e, over)));
-        if (d.centers) { var c = at(e); svg += '<circle class="qc-pat-dim-dot" cx="' + F(c.x) + '" cy="' + F(c.y) + '" r="0.9"/>'; }
-      });
-      return svg + dim(at(on(ends[0])), at(on(ends[1])), d.value);
-    }).join('');
+      addDim({ kind: 'pat', axis: d.axis, a: a, b: b, dir: dir, n: n, centers: !!d.centers, copies: d.copies,
+               value: roundDisplay(Math.abs(d.value || 0)) + ' ' + state.unitLabel });
+    });
   }
 
   // SVG text doesn't wrap, so the caption is short lines, one per tspan.
@@ -11597,6 +11588,16 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var sx = /left/.test(v) ? 1 : /right/.test(v) ? -1 : 0;
     var sy = /^front/.test(v) ? -1 : /^back/.test(v) ? 1 : 0;
     if (!isFinite(ins.x) || !isFinite(ins.y) || !((sx && ins.x) || (sy && ins.y))) return '';
+    // A big top view: dimensions in the lanes on X0 Y0's side (front or
+    // back, left or right), from X0 Y0 to the box.
+    if (dimLaneSpecs) {
+      var o = { x: px, y: py }, u = state.unitLabel;
+      if (sx && ins.x) addDim({ kind: 'off', axis: 'ox', a: o, b: { x: px + sx * ins.x * scale, y: py }, dir: { x: 1, y: 0 },
+                                n: { x: 0, y: sy > 0 ? -1 : 1 }, value: roundDisplay(ins.x) + ' ' + u });
+      if (sy && ins.y) addDim({ kind: 'off', axis: 'oy', a: o, b: { x: px, y: py + sy * ins.y * scale }, dir: { x: 0, y: 1 },
+                                n: { x: sx < 0 ? 1 : -1, y: 0 }, value: roundDisplay(ins.y) + ' ' + u });
+      return '';
+    }
     var out = '';
     var f = function(n) { return n.toFixed(2); };
     if (sx && ins.x) out += '<line class="qc-inset-mark" x1="' + f(px) + '" y1="' + f(py) + '" x2="' + f(px + sx * ins.x * scale) + '" y2="' + f(py) + '"/>';
@@ -11614,12 +11615,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     if (ins.x === ins.y || xOnly || yOnly) {
       return out + label(sx || 1, sy || -1, xOnly ? ins.x : ins.y);
     }
-    // Each beside its mark (data-dim-line: placeViewPills may move it to
-    // the mark's other side, clear of the other values).
-    var xl = '<text class="qc-inset-label" x="' + f(px + sx * ins.x * scale / 2) + '" y="' + f(py + 3) + '" text-anchor="middle" dominant-baseline="hanging"' +
-             ' data-dim-line="' + [px, py, px + sx * ins.x * scale, py].map(f).join(' ') + '">' + roundDisplay(ins.x) + '</text>';
-    var yl = '<text class="qc-inset-label" x="' + f(px + 3) + '" y="' + f(py + sy * ins.y * scale / 2) + '" text-anchor="start" dominant-baseline="middle"' +
-             ' data-dim-line="' + [px, py, px, py + sy * ins.y * scale].map(f).join(' ') + '">' + roundDisplay(ins.y) + '</text>';
+    var xl = '<text class="qc-inset-label" x="' + f(px + sx * ins.x * scale / 2) + '" y="' + f(py + 3) + '" text-anchor="middle" dominant-baseline="hanging">' + roundDisplay(ins.x) + '</text>';
+    var yl = '<text class="qc-inset-label" x="' + f(px + 3) + '" y="' + f(py + sy * ins.y * scale / 2) + '" text-anchor="start" dominant-baseline="middle">' + roundDisplay(ins.y) + '</text>';
     return out + xl + yl;
   }
 
@@ -13789,18 +13786,16 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     // sit in the stock's margin, clear of the other copies.
     var ctr = copies.map(function(q, i) { return mpt(i, 0, 0); }), iw = 0, ih = 0;
     ctr.forEach(function(c, i) { if (c.y < ctr[iw].y - 1e-6) iw = i; if (c.x < ctr[ih].x - 1e-6) ih = i; });
+    // In the lanes (addDim): each size measured between its two extension
+    // lines' starts, out the way they run.
+    var lanes = [], pend = [];
+    var unitV = function(p, q) { var l = Math.hypot(q.x - p.x, q.y - p.y) || 1; return { x: (q.x - p.x) / l, y: (q.y - p.y) / l }; };
     function dimSvg(a, b, value, Ti) {
-      var p = Ti(a[0], a[1]), q = Ti(b[0], b[1]), mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
-      var ang = Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI;
-      if (ang > 90) ang -= 180; if (ang <= -90) ang += 180;
-      return '<line class="qc-shp-dim" x1="' + F(p.x) + '" y1="' + F(p.y) + '" x2="' + F(q.x) + '" y2="' + F(q.y) + '" marker-start="url(#qc-shp-da)" marker-end="url(#qc-shp-da)"/>' +
-        '<text class="qc-shp-dimtext" x="' + F(mx) + '" y="' + F(my) + '" text-anchor="middle" dominant-baseline="central"' +
-        (Math.abs(ang) > 0.01 ? ' transform="rotate(' + F(ang) + ' ' + F(mx) + ' ' + F(my) + ')"' : '') + '>' + value + ' ' + u + '</text>';
+      var e = pend.splice(-2);
+      lanes.push({ kind: 'shp', axis: '', a: e[0][0], b: e[1][0], dir: unitV(Ti(a[0], a[1]), Ti(b[0], b[1])), n: unitV(e[0][0], e[0][1]), value: value + ' ' + u });
+      return '';
     }
-    function ext(a, b, Ti) {
-      var p = Ti(a[0], a[1]), q = Ti(b[0], b[1]);
-      return '<line class="qc-shp-ext" x1="' + F(p.x) + '" y1="' + F(p.y) + '" x2="' + F(q.x) + '" y2="' + F(q.y) + '"/>';
-    }
+    function ext(a, b, Ti) { pend.push([Ti(a[0], a[1]), Ti(b[0], b[1])]); return ''; }
     var dims = '';
     if (sized) {
       var Tw = Tc(iw), Th = Tc(ih);
@@ -13810,7 +13805,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         dimSvg([x - off, y + h], [x - off, y], roundDisplay(H), Th);
     }
     // What the pattern's X / Y menus set, where it starts and stops.
-    if (copies.length > 1) dims += patternViewDims('rect', params, { x: 0, y: 0 }, V, s, { line: 'qc-shp-dim', ext: 'qc-shp-ext', text: 'qc-shp-dimtext', marker: 'qc-shp-da' });
+    dimLaneSpecs = lanes;
+    try { if (copies.length > 1) patternViewDims('rect', params, { x: 0, y: 0 }, V); } finally { dimLaneSpecs = null; }
     var capText = (total > 1 ? total + ' copies · ' : '') + (sized ? roundDisplay(W) + ' × ' + roundDisplay(H) + ' ' + u : '') +
       (chf ? ' · ' + roundDisplay(Math.max(0, num('qc-chamfer-width', 0))) + ' ' + u + ' chamfer'
         : ' · ' + { outer: 'outside cut', inner: 'inside cut', clearing: 'pocket' }[cutType]) +
@@ -13831,16 +13827,25 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       '<pattern id="qc-shp-waste" patternUnits="userSpaceOnUse" width="2.2" height="2.2" patternTransform="rotate(45)"><rect width="2.2" height="2.2" style="fill:var(--qc-m-hatch-bg)"/><line x1="0" y1="0" x2="0" y2="2.2" style="stroke:var(--qc-m-hatch)" stroke-width="0.35"/></pattern>' +
       '<marker id="qc-shp-da" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" class="qc-fig-accent-fill"/></marker>' +
       '<linearGradient id="qc-rect-rod" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8f98a5"/><stop offset=".45" stop-color="#f3f5f8"/><stop offset="1" stop-color="#7d8693"/></linearGradient></defs>';
+    dimLaneSpecs = lanes;
+    var originSvg;
+    try { originSvg = rectOriginCross(); } finally { dimLaneSpecs = null; }
     svg.innerHTML =
       shapePreviewDefs('qc-rect') + defs +
       waste + (chf ? '' : parts + concentricSvg + ideal) +
       dims + cap +
       rectBit() +
-      rectOriginCross();
+      originSvg;
     svg.setAttribute('viewBox', [sxA - 3, syA - 3, sxB - sxA + 6, syB - syA + 13].map(function(v) { return v.toFixed(2); }).join(' '));
     fitShapeCaption(svg, sxB - sxA + 5);
-    placeViewPills(svg, '.qc-shp-dimtext, .qc-inset-label');
-    figPills(svg, '.qc-shp-dimtext, .qc-inset-label');
+    setDims(svg, lanes, { text: 'qc-shp-dimtext', line: 'qc-shp-dim', cap: '.qc-shp-cap',
+      origin: sized ? V(gen.shapeOriginOffset('rectangle', params)) : null,
+      pts: [].concat.apply([], copies.map(function(q, i) {
+        return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function(k) { return V(mpt(i, k[0] * (Wm / 2 + reach), k[1] * (Hm / 2 + reach))); });
+      })),
+      hl: function(i) { return outlines[i] ? '<path class="qc-dim-hl-copy" d="' + outlines[i] + '"/>' : ''; } });
+    placeViewPills(svg, LOOSE_PILLS);
+    figPills(svg, LOOSE_PILLS);
 
     // The bit going round each copy in turn, on its center line.
     function rectBit() {
@@ -14105,17 +14110,31 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var u = state.unitLabel, offV = (chf ? reach * s : edgeDir > 0 ? bitV * s : 0) + 5.5;
     var ctr = copies.map(function(q, i) { return mpt(i, 0, 0); }), iw = 0, ih = 0, it = 0;
     ctr.forEach(function(c, i) { if (c.y < ctr[iw].y - 1e-6) iw = i; if (c.x < ctr[ih].x - 1e-6) ih = i; if (c.y > ctr[it].y + 1e-6) it = i; });
+    // A shape's sizes go to the lanes (addDim): its two extension lines
+    // (ext) give the points measured and the way out; one without them
+    // is drawn where it is.
+    var lanes = [], pend = [];
+    var unitV = function(p, q) { var l = Math.hypot(q.x - p.x, q.y - p.y) || 1; return { x: (q.x - p.x) / l, y: (q.y - p.y) / l }; };
     function dimSvg(p, q, value) {
+      if (pend.length >= 2) {
+        var e = pend.splice(-2);
+        lanes.push({ kind: 'shp', axis: '', a: e[0][0], b: e[1][0], dir: unitV(p, q), n: unitV(e[0][0], e[0][1]), value: value + ' ' + u });
+        return '';
+      }
       var mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, ang = Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI;
       if (ang > 90) ang -= 180; if (ang <= -90) ang += 180;
       return '<line class="qc-shp-dim" x1="' + F(p.x) + '" y1="' + F(p.y) + '" x2="' + F(q.x) + '" y2="' + F(q.y) + '" marker-start="url(#qc-' + id + '-da)" marker-end="url(#qc-' + id + '-da)"/>' +
         '<text class="qc-shp-dimtext" x="' + F(mx) + '" y="' + F(my) + '" text-anchor="middle" dominant-baseline="central"' +
         (Math.abs(ang) > 0.01 ? ' transform="rotate(' + F(ang) + ' ' + F(mx) + ' ' + F(my) + ')"' : '') + '>' + value + ' ' + u + '</text>';
     }
-    function ext(p, q) { return '<line class="qc-shp-ext" x1="' + F(p.x) + '" y1="' + F(p.y) + '" x2="' + F(q.x) + '" y2="' + F(q.y) + '"/>'; }
+    function extSvg(p, q) { return '<line class="qc-shp-ext" x1="' + F(p.x) + '" y1="' + F(p.y) + '" x2="' + F(q.x) + '" y2="' + F(q.y) + '"/>'; }
+    function ext(p, q) { pend.push([p, q]); return ''; }
     var c = { F: F, s: s, L: L, T: T, Tc: Tc, copies: copies, u: u, o: offV / s, dimSvg: dimSvg, ext: ext,
               Tw: Tc(iw), Th: Tc(ih), Tt: Tc(it), segsD: segsD, cutType: cutType, bitD: bitD };
-    var dims = sh.dims(c) + (copies.length > 1 ? patternViewDims(sh.prefix, sh.params, { x: 0, y: 0 }, V, s, { line: 'qc-shp-dim', ext: 'qc-shp-ext', text: 'qc-shp-dimtext', marker: 'qc-' + id + '-da' }) : '');
+    var dims = sh.dims(c);
+    dims += pend.map(function(e) { return extSvg(e[0], e[1]); }).join('');
+    dimLaneSpecs = lanes;
+    try { if (copies.length > 1) patternViewDims(sh.prefix, sh.params, { x: 0, y: 0 }, V); } finally { dimLaneSpecs = null; }
     var kind = chf ? roundDisplay(Math.max(0, num('qc-chamfer-width', 0))) + ' ' + u + ' chamfer' : { outer: 'outside cut', inner: 'inside cut', clearing: 'pocket', center: 'center line' }[cutType];
     var capText = (total > 1 ? total + ' copies · ' : '') + sh.caption + (kind ? ' · ' + kind : '') +
       ((sh.concentric || []).length ? ' · ' + sh.concentric.length + (sh.concentric.length === 1 ? ' concentric copy' : ' concentric copies') : '') +
@@ -14148,15 +14167,23 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var z = previewIsBig(svg) ? detailZoom(sh.prefix, s, CR * s) : 0;
     var zpts = [[b.x0, b.y1], [(b.x0 + b.x1) / 2, b.y1], [b.x1, b.y1], [b.x1, (b.y0 + b.y1) / 2], [b.x1, b.y0], [(b.x0 + b.x1) / 2, b.y0], [b.x0, b.y0], [b.x0, (b.y0 + b.y1) / 2]]
       .map(function(p) { var t = L(T, p[0], p[1]); return [t.x, t.y]; });
-    var origin = figAxes(oq.x, oq.y) + insetMarks(sh.prefix, oq.x, oq.y, s) +
-      (z ? originZoom(sh.prefix, oq.x, oq.y, bitEdge(edgeD, cutType) + '<path class="qc-shape-fill" d="' + outline + '"/>' + ideal, zpts, z, sh.prefix, s) : '');
+    dimLaneSpecs = lanes;
+    var origin;
+    try { origin = figAxes(oq.x, oq.y) + insetMarks(sh.prefix, oq.x, oq.y, s); } finally { dimLaneSpecs = null; }
+    origin += z ? originZoom(sh.prefix, oq.x, oq.y, bitEdge(edgeD, cutType) + '<path class="qc-shape-fill" d="' + outline + '"/>' + ideal, zpts, z, sh.prefix, s) : '';
     var over = sh.overlay ? copies.map(function(q, i) { return sh.overlay(c, Tc(i)); }).join('') : '';
     svg.innerHTML = shapePreviewDefs('qc-' + sh.prefix) + defs + waste +
       (chf ? '' : parts + concentricSvg + over + ideal + ($('qc-' + sh.prefix + '-tabs-enable') ? sh.tabs(c).map(function(segs) { return tabMarks(sh.prefix, segs, segs.real); }).join('') : '')) + dims + cap + bit + origin;
     svg.setAttribute('viewBox', [sxA - 3, syA - 3, sxB - sxA + 6, syB - syA + 13].map(function(v) { return v.toFixed(2); }).join(' '));
     fitShapeCaption(svg, sxB - sxA + 5);
-    placeViewPills(svg, '.qc-shp-dimtext, .qc-inset-label');
-    figPills(svg, '.qc-shp-dimtext, .qc-inset-label');
+    setDims(svg, lanes, { text: 'qc-shp-dimtext', line: 'qc-shp-dim', origin: oq, cap: '.qc-shp-cap',
+      pts: [].concat.apply([], copies.map(function(q, i) {
+        return [[bb.x0 - reach, bb.y0 - reach], [bb.x1 + reach, bb.y0 - reach], [bb.x1 + reach, bb.y1 + reach], [bb.x0 - reach, bb.y1 + reach]]
+          .map(function(k) { return V(mpt(i, k[0], k[1])); });
+      })),
+      hl: function(i) { return outlines[i] ? '<path class="qc-dim-hl-copy" d="' + outlines[i] + '"/>' : ''; } });
+    placeViewPills(svg, LOOSE_PILLS);
+    figPills(svg, LOOSE_PILLS);
   }
 
   // For topView's tabs: the bit's path (the generator's segments, real
@@ -15671,13 +15698,175 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var zoom = zoomZ >= 2
       ? originZoom('drl', ox, oy, holes, positions.map(function(p) { return [(p.x - cx) * scale, -(p.y - cy) * scale]; }), zoomZ, 'drl', scale)
       : (originZoomFrames.drl = null, '');
+    // Big: the pattern's measures and X0 Y0's offsets in the lanes.
+    var lanes = [], dimsSvg = '', marks;
+    dimLaneSpecs = bigView ? lanes : null;
+    try {
+      marks = insetMarks('drl', ox, oy, scale);
+      if (bigView) dimsSvg = drillDims(drillParams, positions, minX, maxX, minY, maxY, cx, cy, scale, r, dia, chamferW);
+    } finally { dimLaneSpecs = null; }
     svg.innerHTML =
       shapePreviewDefs('qc-drl') + drillStock(minX, maxX, minY, maxY, cx, cy, scale, r) +
       (chamferOn ? drillChamferHoles(positions, cx, cy, scale, r) : holes) +
-      drillVisits(positions, cx, cy, scale, chamferOn ? r + chamferW * scale : r, chamferOn ? r : 0) + origin + insetMarks('drl', ox, oy, scale) +
-      (bigView ? drillDims(drillParams, positions, minX, maxX, minY, maxY, cx, cy, scale, r, dia, chamferW) : '<text class="qc-shape-dim-label" x="0" y="47" text-anchor="middle">' + text + '</text>') + zoom;
-    if (bigView) { placeViewPills(svg, '.qc-drl-dimtext, .qc-inset-label'); figPills(svg, '.qc-drl-dimtext, .qc-inset-label'); }
+      drillVisits(positions, cx, cy, scale, chamferOn ? r + chamferW * scale : r, chamferOn ? r : 0) + origin + marks +
+      (bigView ? dimsSvg : '<text class="qc-shape-dim-label" x="0" y="47" text-anchor="middle">' + text + '</text>') + zoom;
+    if (bigView) {
+      svg.setAttribute('viewBox', '-50 -50 100 100');
+      var at = function(p) { return { x: (p.x - cx) * scale, y: -(p.y - cy) * scale }; }, rr = chamferOn ? r + chamferW * scale : r;
+      setDims(svg, lanes, { text: 'qc-drl-dimtext', line: 'qc-drl-dim', origin: { x: ox, y: oy }, cap: '.qc-drl-cap',
+        pts: positions.map(function(p) { var t = at(p); return { x: t.x, y: t.y, r: rr }; }),
+        hl: function(i) { var p = positions[i]; if (!p) return ''; var t = at(p); return '<circle class="qc-dim-hl-copy" cx="' + t.x.toFixed(2) + '" cy="' + t.y.toFixed(2) + '" r="' + (rr + 0.6).toFixed(2) + '"/>'; } });
+      placeViewPills(svg, LOOSE_DRL_PILLS); figPills(svg, LOOSE_DRL_PILLS);
+    } else setDims(svg, null);
   }
+  // ---------- Dimensions in lanes (the big top views) ----------
+  // While a big top view is drawn, its dimensions are collected (addDim)
+  // rather than drawn: the pattern's measures, the shape's sizes and X0
+  // Y0's offsets. Each is { kind: 'pat' | 'shp' | 'off', axis, a, b (the
+  // points measured, in view units), dir (along it), n (outward, toward
+  // its lane), value (the words), centers (a and b are copy centers),
+  // copies (the copies it's taken from) }.
+  var dimLaneSpecs = null;
+  function addDim(sp) { if (dimLaneSpecs) dimLaneSpecs.push(sp); }
+  // Once the view is drawn: each dimension in a lane outside the copies
+  // and X0 Y0 on its side, lanes stacked outward, lines down to the points
+  // measured; the value upright in a pill on its line, or past its end
+  // with the arrows coming in when the line is too short for it. The
+  // pattern's in the accent colour with its copies outlined, the shape's
+  // sizes and the offsets grey. `o`: { text, line (classes), pts (view
+  // points the lanes stay clear of; r: a circle's), origin (X0 Y0), hl(i) (copy i's
+  // outline), cap (the caption, moved down under them) }. The view grows
+  // to show them as drawn; a zoom lays them out again in the same box.
+  var dimSeq = 0;
+  function setDims(svg, specs, o) {
+    svg.qcDims = specs && specs.length ? { specs: specs, o: o } : null;
+    layoutDims(svg, true);
+  }
+  function layoutDims(svg, grow) {
+    var D = svg.qcDims, g = svg.querySelector('g.qc-dims'), NS = 'http://www.w3.org/2000/svg';
+    if (!D) { if (g) g.remove(); return; }
+    if (!g) {
+      g = document.createElementNS(NS, 'g');
+      g.setAttribute('class', 'qc-dims');
+      svg.insertBefore(g, svg.querySelector('.qc-axes') || null);
+    }
+    var specs = D.specs, o = D.o;
+    var vb = svg.viewBox && svg.viewBox.baseVal, rc = svg.getBoundingClientRect();
+    if (!vb || !vb.width || !rc.width || !rc.height) return;
+    // Drawn zoomed in: laid out first at the fitted size, for the box.
+    var ts = parseFloat(svg.style.getPropertyValue('--qc-ts')) || 1, fit = svg.qcTextScale || 1;
+    var zoomed = grow && previewZoom(svg) > 1, k0 = zoomed ? fit / ts : 1, pad = pillPad(svg) * k0;
+    g.innerHTML = specs.map(function(sp) { return '<text class="' + o.text + '">' + sp.value + '</text>'; }).join('');
+    var sizes = [].map.call(g.querySelectorAll('text'), function(t) {
+      var b = t.getBBox(), h = b.height * k0 + pad;
+      return { w: b.width * k0 + h * 0.9, h: h };
+    });
+    var H = sizes.reduce(function(m, z) { return Math.max(m, z.h); }, 0) || 3;
+    var upp = Math.max(vb.width / rc.width, vb.height / rc.height), kx = upp * Math.max(0.4, Math.min(1, Math.min(rc.width, rc.height) / 420));
+    var dot = function(p, n) { return p.x * n.x + p.y * n.y; };
+    var obst = (o.pts || []).slice();
+    if (o.origin) obst.push(o.origin, { x: o.origin.x + 80 * kx, y: o.origin.y }, { x: o.origin.x, y: o.origin.y - 80 * kx },
+                           { x: o.origin.x - 8 * kx, y: o.origin.y + 8 * kx });
+    // Lanes: one side per direction out, stacked from the copies outward.
+    var gap0 = H * 0.9, gapL = H * 0.45, over = H * 0.35, eg = H * 0.25, arrow = H * 0.8;
+    var groups = {}, order = [], place = [];
+    specs.forEach(function(sp, i) {
+      var key = Math.round(Math.atan2(sp.n.y, sp.n.x) * 180 / Math.PI);
+      if (key === -180) key = 180;
+      if (!groups[key]) { groups[key] = []; order.push(key); }
+      groups[key].push(i);
+    });
+    order.forEach(function(key) {
+      var ids = groups[key], n = specs[ids[0]].n, base = -Infinity, prev = 0;
+      obst.forEach(function(p) { base = Math.max(base, dot(p, n) + (p.r || 0)); });
+      ids.forEach(function(i) { base = Math.max(base, dot(specs[i].a, n), dot(specs[i].b, n)); });
+      var L = base + gap0;
+      ids.forEach(function(i, j) {
+        var th = Math.abs(n.x) * sizes[i].w + Math.abs(n.y) * sizes[i].h;
+        L += (j ? prev / 2 + gapL : 0) + th / 2; prev = th; place[i] = L;
+      });
+    });
+    var F = function(v) { return v.toFixed(3); };
+    var P = function(p, q, k) { return { x: p.x + q.x * k, y: p.y + q.y * k }; };
+    var bx = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    var take = function(p) { bx.x0 = Math.min(bx.x0, p.x); bx.y0 = Math.min(bx.y0, p.y); bx.x1 = Math.max(bx.x1, p.x); bx.y1 = Math.max(bx.y1, p.y); };
+    var seg = function(p, q, cls, ms, me) {
+      return '<line class="' + cls + '" x1="' + F(p.x) + '" y1="' + F(p.y) + '" x2="' + F(q.x) + '" y2="' + F(q.y) + '"' +
+        (ms ? ' marker-start="' + ms + '"' : '') + (me ? ' marker-end="' + me + '"' : '') + '/>';
+    };
+    var id = svg.qcDimId || (svg.qcDimId = 'qc-dm' + (++dimSeq));
+    var out = '<defs>' + ['a', 'm'].map(function(m) {
+      return '<marker id="' + id + m + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">' +
+        '<path d="M0 0 L10 5 L0 10z" class="' + (m === 'a' ? 'qc-fig-accent-fill' : 'qc-dim-muted-fill') + '"/></marker>';
+    }).join('') + '</defs>';
+    specs.forEach(function(sp, i) {
+      var n = sp.n, z = sizes[i], L = place[i], muted = sp.kind !== 'pat';
+      var A = P(sp.a, n, L - dot(sp.a, n)), B = P(sp.b, n, L - dot(sp.b, n));
+      var mk = 'url(#' + id + (muted ? 'm' : 'a') + ')', cls = o.line + (muted ? ' qc-dim-muted' : '');
+      var part = '';
+      if (sp.copies && o.hl) sp.copies.filter(function(c, j, all) { return all.indexOf(c) === j; }).forEach(function(c) { part += o.hl(c); });
+      // From each point measured out to just past the line.
+      [[sp.a, A], [sp.b, B]].forEach(function(e) {
+        if (dot(e[1], n) - dot(e[0], n) > eg) part += seg(P(e[0], n, eg), P(e[1], n, over), 'qc-shp-ext');
+      });
+      if (sp.centers) [sp.a, sp.b].forEach(function(c) {
+        var r = H * 0.3, d = sp.dir;
+        part += seg(P(c, d, -r), P(c, d, r), 'qc-pat-dim-cross') + seg(P(c, n, -r), P(c, n, r), 'qc-pat-dim-cross');
+      });
+      var len = Math.hypot(B.x - A.x, B.y - A.y), u = len > 1e-9 ? { x: (B.x - A.x) / len, y: (B.y - A.y) / len } : sp.dir;
+      var along = Math.abs(u.x) * z.w + Math.abs(u.y) * z.h, c;
+      if (len >= along + 1.2 * arrow) {
+        part += seg(A, B, cls, mk, mk);
+        c = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
+      } else {
+        // Too short for its value: the arrows come in from outside, the
+        // value past the far end.
+        var tail = arrow * 1.7;
+        part += seg(P(A, u, -tail), A, cls, null, mk) + seg(P(B, u, tail), B, cls, null, mk) + (len > 1e-9 ? seg(A, B, cls) : '');
+        c = P(B, u, tail + H * 0.3 + along / 2);
+        take(P(A, u, -tail));
+      }
+      take(A); take(B);
+      take({ x: c.x - z.w / 2, y: c.y - z.h / 2 }); take({ x: c.x + z.w / 2, y: c.y + z.h / 2 });
+      part += '<rect class="qc-fig-pill qc-fig-pill--small' + (muted ? ' qc-dim-pill-muted' : '') + '" x="' + F(c.x - z.w / 2) + '" y="' + F(c.y - z.h / 2) +
+        '" width="' + F(z.w) + '" height="' + F(z.h) + '" rx="' + F(z.h / 2) + '"/>' +
+        '<text class="' + o.text + ' qc-on-pill qc-lane" x="' + F(c.x) + '" y="' + F(c.y) + '" text-anchor="middle" dominant-baseline="central">' + sp.value + '</text>';
+      out += '<g class="qc-dim qc-dim-' + sp.kind + '" data-axis="' + (sp.axis || '') + '">' + part + '</g>';
+    });
+    g.innerHTML = out;
+    if (!grow || !isFinite(bx.x0)) return;
+    var m = H * 0.5, cap = o.cap && svg.querySelector(o.cap);
+    if (cap) {
+      var cb = cap.getBBox();
+      if (cb.width && bx.y1 + m > cb.y && bx.x1 > cb.x && bx.x0 < cb.x + cb.width) {
+        var dy = bx.y1 + m - cb.y;
+        cap.setAttribute('y', (+cap.getAttribute('y') + dy).toFixed(2));
+        take({ x: cb.x, y: cb.y + cb.height + dy + 1 });
+      }
+    }
+    var x0 = Math.min(vb.x, bx.x0 - m), y0 = Math.min(vb.y, bx.y0 - m), x1 = Math.max(vb.x + vb.width, bx.x1 + m), y1 = Math.max(vb.y + vb.height, bx.y1 + m);
+    if (x0 < vb.x || y0 < vb.y || x1 > vb.x + vb.width || y1 > vb.y + vb.height) {
+      svg.setAttribute('viewBox', [x0, y0, x1 - x0, y1 - y0].map(function(v) { return v.toFixed(2); }).join(' '));
+    }
+    if (zoomed) layoutDims(svg, false);
+  }
+  // Pattern X / Y fields focused: that measure stands out, the others fade.
+  function wireDimFocus() {
+    var set = function(axis) {
+      ROOT.querySelectorAll('.qc-shp-big svg, .qc-drl-big svg').forEach(function(svg) {
+        if (axis) svg.setAttribute('data-dim-focus', axis); else svg.removeAttribute('data-dim-focus');
+      });
+    };
+    ROOT.addEventListener('focusin', function(e) {
+      var m = e.target && e.target.id && /-pattern-(x|y)-/.exec(e.target.id);
+      set(m ? m[1] : '');
+    });
+    ROOT.addEventListener('focusout', function() { set(''); });
+  }
+
+  // The values a big top view still draws where they are (corner radii, a
+  // keyhole's bit), not in the lanes.
+  var LOOSE_PILLS = '.qc-shp-dimtext:not(.qc-lane), .qc-inset-label', LOOSE_DRL_PILLS = '.qc-drl-dimtext:not(.qc-lane), .qc-inset-label';
   // The values on a big top view, laid out so none sits on another or on
   // X0 Y0's arrows. A dimension's value (its line drawn just before it)
   // stays at the middle of its line when that's clear, else moves along
@@ -15842,12 +16031,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var cap = (n > 1 ? n + ' holes · ' : '') + '⌀' + (dia > 0 ? dia : '?') + ' ' + u +
       (chamferW > 0 ? ' · ' + roundDisplay(chamferW) + ' ' + u + ' chamfer' : '');
     var out = '<text class="qc-drl-cap" x="0" y="' + f(Math.min(47, bottom + 6)) + '" text-anchor="middle">' + cap + '</text>';
-    // What the pattern's X / Y menus set, where it starts and stops.
-    if (pattern && pattern.enabled && n > 1) {
-      out += '<defs><marker id="qc-drl-da" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" class="qc-fig-accent-fill"/></marker></defs>' +
-        patternViewDims('drl', params, positions[0], function(p) { return { x: (p.x - cx) * scale, y: -(p.y - cy) * scale }; }, scale,
-                        { line: 'qc-drl-dim', ext: 'qc-shp-ext', text: 'qc-drl-dimtext', marker: 'qc-drl-da', off: 4 + Math.max(0, r - dia * scale / 2) });
-    }
+    // What the pattern's X / Y menus set, where it starts and stops (lanes).
+    if (pattern && pattern.enabled && n > 1) patternViewDims('drl', params, positions[0], function(p) { return { x: (p.x - cx) * scale, y: -(p.y - cy) * scale }; });
     return out;
   }
   // Chamfering: the holes are already drilled (dark), each with a faint
