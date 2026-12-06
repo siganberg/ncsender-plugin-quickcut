@@ -59,3 +59,41 @@ test('the dialog: Circle offers Shift, saved as to: shift, and it converts on a 
   assert.match(html, /value = shift \? \(split \? 'shift' : 'shift-both'\)/);
   assert.match(html, /if \(insetKind\(was\) !== insetKind\(mode\)\) convertInsetTo\(prefix, was, mode\);/);
 });
+
+// Rectangle, Polygon and Slot offer Shift too: from any origin point the
+// whole program moves by X, Y, nothing else changes, and the header says so.
+test('Shift on Rectangle, Polygon and Slot moves the whole program by X, Y', () => {
+  const g = makeQuickCutGenerator(false);
+  const common = { depth: 2, depthOfCut: 1, feedRate: 800, plungeFeedRate: 200, spindleRpm: 15000, spindleDelay: 0, bitDiameter: 3 };
+  const jobs = [
+    ['rectangle', (o) => g.generateRectangleProgram({ ...common, width: 40, height: 25, cornerRadius: 3, cutType: 'outer', ...o })],
+    ['polygon', (o) => g.generatePolygonProgram({ ...common, sides: 6, radius: 15, diameter: 30, cutType: 'outer', ...o })],
+    ['slot', (o) => g.generateSlotProgram({ ...common, slotType: 'straight', length: 30, width: 8, cutType: 'inner', ...o })]
+  ];
+  const words = (prog) => prog.split('\n').filter(l => !/^\s*[;(]/.test(l)).map(l => ({
+    x: (/X(-?[\d.]+)/.exec(l) || [])[1], y: (/Y(-?[\d.]+)/.exec(l) || [])[1], rest: l.replace(/[XY]-?[\d.]+/g, '') }));
+  for (const [name, make] of jobs) {
+    for (const origin of ['center', 'front-left', 'back-right']) {
+      const a = words(make({ origin })), out = make({ origin, inset: { x: 7, y: -3, to: 'shift' } }), b = words(out);
+      assert.equal(a.length, b.length, name);
+      let moved = 0;
+      a.forEach((w, i) => {
+        assert.equal(b[i].rest, w.rest, name + ' ' + origin + ' line ' + i);
+        if (w.x != null) { assert.ok(Math.abs(+b[i].x - +w.x - 7) < 0.002, name + ' X'); moved++; }
+        if (w.y != null) { assert.ok(Math.abs(+b[i].y - +w.y + 3) < 0.002, name + ' Y'); moved++; }
+      });
+      assert.ok(moved > 4, name);
+      assert.match(out, /shifted X 7mm Y -3mm/, name);
+    }
+  }
+});
+
+test('the dialog: Rectangle, Polygon and Slot offer Shift too (Drill and Keyhole not yet)', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'config.html'), 'utf8');
+  for (const p of ['rect', 'circ', 'poly', 'slt']) {
+    const sel = new RegExp('id="qc-' + p + '-inset-mode"[\\s\\S]*?</select>').exec(html)[0];
+    assert.match(sel, /<option value="shift-both">Shift<\/option>/, p);
+    assert.match(sel, /<option value="shift">Shift XY<\/option>/, p);
+  }
+  for (const p of ['key', 'drl']) assert.doesNotMatch(new RegExp('id="qc-' + p + '-inset-mode"[\\s\\S]*?</select>').exec(html)[0], /shift/, p);
+});
