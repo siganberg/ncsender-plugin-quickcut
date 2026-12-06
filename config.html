@@ -2809,6 +2809,7 @@
                     <option value="xy">Edge Inset XY</option>
                     <option value="center">Center Inset</option>
                     <option value="xy-center">Center Inset XY</option>
+                    <option value="shift-both">Shift</option>
                     <option value="shift">Shift XY</option>
                   </select>
                   <div class="qc-inset-inputs">
@@ -11540,14 +11541,15 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // and settings keep it that way; older settings are all edge.
   // Shift (Circle): the origin point lands at X, Y from X0 Y0 (+X right, +Y
   // back), from any origin point, the center too; { x, y, to: 'shift' }.
-  function insetShiftMode(prefix) { return $('qc-' + prefix + '-inset-mode').value === 'shift'; }
+  // Shift with X and Y kept equal (the lock) is 'shift-both'.
+  function insetShiftMode(prefix) { return /^shift/.test($('qc-' + prefix + '-inset-mode').value); }
   function insetHasShift(prefix) { return !!$('qc-' + prefix + '-inset-mode').querySelector('option[value="shift"]'); }
-  function insetKind(mode) { return mode === 'shift' ? 'shift' : /center$/.test(mode) ? 'center' : 'edge'; }
-  function insetSplit(prefix) { return /^xy/.test($('qc-' + prefix + '-inset-mode').value) || insetShiftMode(prefix); }
+  function insetKind(mode) { return /^shift/.test(mode) ? 'shift' : /center$/.test(mode) ? 'center' : 'edge'; }
+  function insetSplit(prefix) { var m = $('qc-' + prefix + '-inset-mode').value; return /^xy/.test(m) || m === 'shift'; }
   function insetToCenter(prefix) { return /center$/.test($('qc-' + prefix + '-inset-mode').value); }
   function readInset(prefix) {
     var x = num('qc-' + prefix + '-inset', 0), y = insetSplit(prefix) ? num('qc-' + prefix + '-inset-y', 0) : x;
-    if (insetShiftMode(prefix)) return { x: x, y: y, to: 'shift' };
+    if (insetShiftMode(prefix)) return { x: x, y: y, to: 'shift', both: !insetSplit(prefix) };
     if (insetToCenter(prefix)) return { x: x, y: y, to: 'center', both: !insetSplit(prefix) };
     return insetSplit(prefix) ? { x: x, y: y } : x;
   }
@@ -11559,14 +11561,14 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     if (!v || typeof v !== 'object') return displayToMm(v);
     var out = { x: displayToMm(v.x), y: displayToMm(v.y) };
     if (v.to === 'center') { out.to = 'center'; out.both = !!v.both; }
-    if (v.to === 'shift') out.to = 'shift';
+    if (v.to === 'shift') { out.to = 'shift'; out.both = !!v.both; }
     return out;
   }
   function hydrateInset(prefix, v) {
     if (v == null) return;
     var split = typeof v === 'object' && !v.both, center = typeof v === 'object' && v.to === 'center';
     var shift = typeof v === 'object' && v.to === 'shift' && insetHasShift(prefix);
-    $('qc-' + prefix + '-inset-mode').value = shift ? 'shift' : center ? (split ? 'xy-center' : 'center') : (split ? 'xy' : 'both');
+    $('qc-' + prefix + '-inset-mode').value = shift ? (split ? 'shift' : 'shift-both') : center ? (split ? 'xy-center' : 'center') : (split ? 'xy' : 'both');
     $('qc-' + prefix + '-inset-mode').setAttribute('data-was', $('qc-' + prefix + '-inset-mode').value);
     $('qc-' + prefix + '-inset').value = roundDisplay(mmToDisplay(typeof v === 'object' ? +v.x || 0 : v));
     if (split) $('qc-' + prefix + '-inset-y').value = roundDisplay(mmToDisplay(v.y));
@@ -11611,19 +11613,19 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       lock.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>';
       inputs.insertBefore(lock, wy);
       var setMode = function(center, split, shift) {
-        var v = shift ? 'shift' : (split ? 'xy' : '') + (center ? (split ? '-center' : 'center') : (split ? '' : 'both'));
+        var v = shift ? (split ? 'shift' : 'shift-both') : (split ? 'xy' : '') + (center ? (split ? '-center' : 'center') : (split ? '' : 'both'));
         if (sel.value === v) return;
         sel.value = v;
         sel.dispatchEvent(new Event('change', { bubbles: true }));
       };
       head.querySelectorAll('[data-to]').forEach(function(b) {
-        // Leaving Shift: back to one box (Shift is always X and Y apart).
+        // The lock (X and Y equal or apart) stays as it is.
         b.addEventListener('click', function() {
           var to = b.getAttribute('data-to');
-          setMode(to === 'center', insetShiftMode(prefix) ? false : insetSplit(prefix), to === 'shift');
+          setMode(to === 'center', insetSplit(prefix), to === 'shift');
         });
       });
-      lock.addEventListener('click', function() { setMode(insetToCenter(prefix), !insetSplit(prefix)); });
+      lock.addEventListener('click', function() { setMode(insetToCenter(prefix), !insetSplit(prefix), insetShiftMode(prefix)); });
       var sync = function() {
         var split = insetSplit(prefix), center = insetToCenter(prefix), shift = insetShiftMode(prefix), off = x.disabled;
         // A center origin: only Shift means anything.
@@ -11634,7 +11636,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
           b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
           b.disabled = to === 'shift' ? false : !edgeOrigin;
         });
-        lock.classList.toggle('on', !split); lock.disabled = off || shift;
+        lock.classList.toggle('on', !split); lock.disabled = off && !shift;
         lock.title = split ? 'X and Y apart: tap to keep them equal' : 'X and Y equal: tap to set them apart';
         lock.setAttribute('aria-pressed', split ? 'false' : 'true');
         y.readOnly = !split;
@@ -11658,7 +11660,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         var mode = sel.value, was = sel.getAttribute('data-was') || 'both';
         sel.setAttribute('data-was', mode);
         // Splitting starts Y at the shared value; X / Y to X / Y keeps both.
-        updateInsetMode(prefix, !/^xy/.test(was));
+        updateInsetMode(prefix, !(/^xy/.test(was) || was === 'shift'));
         if (insetKind(was) !== insetKind(mode)) convertInsetTo(prefix, was, mode);
         $('qc-' + prefix + '-inset').dispatchEvent(new Event('input', { bubbles: true }));
       });
@@ -11678,7 +11680,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var sel = $('qc-' + prefix + '-inset-mode'), x = $('qc-' + prefix + '-inset'), y = $('qc-' + prefix + '-inset-y');
     if (!/^(front|back|left|right)-/.test(o)) {
       // An Inset did nothing at a center origin: Shift starts at 0, 0.
-      if (mode === 'shift' && was !== 'shift') { x.value = y.value = '0'; sel._insetBack = null; }
+      if (insetKind(mode) === 'shift' && insetKind(was) !== 'shift') { x.value = y.value = '0'; sel._insetBack = null; }
       return;
     }
     var read = PATTERN_PREVIEW_TABS[PATTERN_TAB_OF[prefix]], gen = makeQuickCutGenerator(state.isImperial);
@@ -11713,7 +11715,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var nx = /left/.test(o) ? now.x - bare.x : /right/.test(o) ? bare.x - now.x : null;
     var ny = /^front/.test(o) ? now.y - bare.y : /^back/.test(o) ? bare.y - now.y : null;
     // Shift: where the point is from X0 Y0, on both axes.
-    if (mode === 'shift') { nx = now.x - bare.x; ny = now.y - bare.y; }
+    if (insetKind(mode) === 'shift') { nx = now.x - bare.x; ny = now.y - bare.y; }
     // Untouched since the last switch, which came from this kind of inset:
     // back to the exact numbers typed then, not the rounded ones shown, as
     // long as they still work out (a new bit or size changes them).
@@ -11724,7 +11726,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     }
     var ix = nx == null ? num(x.id, 0) : nx, iy = ny == null ? (insetSplit(prefix) ? num(y.id, 0) : num(x.id, 0)) : ny;
     if (!insetSplit(prefix) && nx != null && ny != null && Math.abs(nx - ny) > 1e-6) {
-      sel.value = mode === 'shift' ? 'shift' : /center$/.test(mode) ? 'xy-center' : 'xy';
+      sel.value = insetKind(mode) === 'shift' ? 'shift' : /center$/.test(mode) ? 'xy-center' : 'xy';
       sel.setAttribute('data-was', sel.value);
       updateInsetMode(prefix);
     }

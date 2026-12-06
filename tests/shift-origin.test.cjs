@@ -51,8 +51,11 @@ test('an Inset under a center origin still does nothing; Shift 0, 0 is no shift'
 
 test('the dialog: Circle offers Shift, saved as to: shift, and it converts on a mode change', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'config.html'), 'utf8');
+  // Shift with X and Y apart, or kept equal by the lock (both: true).
+  assert.match(html, /<option value="shift-both">Shift<\/option>/);
   assert.match(html, /<option value="shift">Shift XY<\/option>/);
-  assert.match(html, /if \(insetShiftMode\(prefix\)\) return \{ x: x, y: y, to: 'shift' \};/);
-  assert.match(html, /if \(v\.to === 'shift'\) out\.to = 'shift';/);
+  assert.match(html, /if \(insetShiftMode\(prefix\)\) return \{ x: x, y: y, to: 'shift', both: !insetSplit\(prefix\) \};/);
+  assert.match(html, /if \(v\.to === 'shift'\) \{ out\.to = 'shift'; out\.both = !!v\.both; \}/);
+  assert.match(html, /value = shift \? \(split \? 'shift' : 'shift-both'\)/);
   assert.match(html, /if \(insetKind\(was\) !== insetKind\(mode\)\) convertInsetTo\(prefix, was, mode\);/);
 });
