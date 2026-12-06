@@ -4813,9 +4813,19 @@
   }
   // A board like a Raspberry Pi (Linux on ARM, 4 cores or fewer): it keeps
   // up with the frames, but only by keeping a core or two busy.
+  // The user agent says "Linux x86_64" on every Linux (Chrome freezes it), so
+  // the chip comes from navigator.platform ("Linux aarch64" on a Pi) or the
+  // architecture hint, when the browser gives one (armArch, read at start).
+  var armArch = false;
+  if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+    navigator.userAgentData.getHighEntropyValues(['architecture']).then(function(v) {
+      armArch = /^arm/i.test(v.architecture || '');
+    }, function() {});
+  }
   function smallArmBoard() {
-    var ua = navigator.userAgent || '';
-    return /Linux/.test(ua) && !/Android/.test(ua) && /\b(aarch64|arm64|armv7l|armv8l)\b/i.test(ua) &&
+    var ua = navigator.userAgent || '', where = (navigator.platform || '') + ' ' + ua;
+    return /Linux/.test(where) && !/Android/.test(ua) &&
+      (armArch || /\b(aarch64|arm64|armv7l|armv8l)\b/i.test(where)) &&
       (navigator.hardwareConcurrency || 4) <= 4;
   }
   function showAutoPick(ms, board) {

@@ -36,8 +36,11 @@ test('the choice is saved and read back', () => {
 
 test('Auto counts a Raspberry Pi as a small ARM board, a desktop not', () => {
   const start = html.indexOf('  function smallArmBoard(');
-  const src = html.slice(start, html.indexOf('\n  }\n', start) + 4);
-  const check = (ua, cores) => new Function('navigator', src + '; return smallArmBoard();')({ userAgent: ua, hardwareConcurrency: cores });
+  const src = 'var armArch = false;' + html.slice(start, html.indexOf('\n  }\n', start) + 4);
+  const check = (ua, cores, platform = '') => new Function('navigator', src + '; return smallArmBoard();')({ userAgent: ua, hardwareConcurrency: cores, platform });
+  // What the Pi's ncSender window reports: a frozen x86_64 user agent, the real chip in platform.
+  assert.equal(check('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130 Electron/33', 4, 'Linux aarch64'), true, 'Pi 5, frozen UA');
+  assert.equal(check('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130', 8, 'Linux x86_64'), false, 'PC, platform');
   assert.equal(check('Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 Chrome/130 Electron/33', 4), true, 'Pi 5');
   assert.equal(check('Mozilla/5.0 (X11; Linux armv7l) AppleWebKit/537.36 Chrome/120', 4), true, 'Pi, 32-bit');
   assert.equal(check('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130', 8), false, 'PC');
