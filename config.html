@@ -15513,6 +15513,39 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // down a pass at a time (sweeping across with o.sweep, as a planer pass),
   // the removed layer growing. o: depth, doc, z0Bottom (Z0 on the table),
   // thick (stock thickness to label), title, note2.
+  // The side view's keyframes: the bit's offset (x, y: y is the tip below
+  // the stock top, negative above it) and the cut so far, which only ever
+  // follows the bit. cut: the depth under the bit's strip; floor (sweeping):
+  // the depth across the whole stock, from the passes already done. The rod
+  // spans x 146..164 at no offset; a sweep runs it from the stock's left
+  // edge (40) to its right (260).
+  var SIDE_ROD_RIGHT = 164, SIDE_SWEEP_X0 = -106, SIDE_SWEEP_X1 = 96;
+  function sidePassKeys(n, depth, doc, D, sweep) {
+    var keys = [], w = [];
+    var add = function(weight, k) { w.push(weight); keys.push(k); };
+    var x0 = sweep ? SIDE_SWEEP_X0 : 0, floor = 0;
+    add(0, { x: x0, y: -26, cut: 0, floor: 0 });
+    for (var i = 1; i <= (n || 1); i++) {
+      var d = D * Math.min(1, n ? (i * doc) / depth : 1);
+      if (sweep) {
+        if (i > 1) add(0.4, { x: x0, y: -26, cut: floor, floor: floor });
+        add(0.3, { x: x0, y: floor, cut: floor, floor: floor });   // down to the last floor: nothing new
+        add(0.4, { x: x0, y: d, cut: d, floor: floor });           // into the stock at the left edge
+        add(1.2, { x: SIDE_SWEEP_X1, y: d, cut: d, floor: floor }); // across: the strip widens with it
+        add(0.3, { x: SIDE_SWEEP_X1, y: -26, cut: d, floor: d });  // up: the whole width is at d now
+        floor = d;
+      } else {
+        if (i === 1) add(0.4, { x: 0, y: 0, cut: 0 });             // the tip reaches the top
+        add(0.6, { x: 0, y: d, cut: d });
+        add(0.4, { x: 0, y: d, cut: d });
+      }
+    }
+    add(sweep ? 0.4 : 0.6, { x: x0, y: -26, cut: D, floor: D });
+    var dur = Math.max(3, (n || 1) * (sweep ? 1.6 : 1) + 1.2);
+    var total = w.reduce(function(a, b) { return a + b; }, 0), at = 0;
+    keys.forEach(function(k, j) { at += w[j]; k.t = j === keys.length - 1 ? dur : at / total * dur; });
+    return { dur: dur, keys: keys };
+  }
   function passesSide(svg, o) {
     // Ids per drawing: the same name in a hidden tab's SVG paints nothing.
     var P = svg.id + '-';
@@ -15520,22 +15553,26 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var n = depth > 0 && doc > 0 ? Math.ceil(depth / doc - 1e-9) : 0;
     var top = 152, H = 80, D = o.sweep ? 30 : 80, bx = 0;
     var sx1 = 260;
-    var dur = Math.max(3, (n || 1) * (o.sweep ? 1.6 : 1) + 1.2);
-    // Tool: per pass, down to the pass depth (and across, sweeping).
-    var tv = [], bv = [], kt = [], t = 0, step = dur / ((n || 1) * (o.sweep ? 3 : 2) + 2);
-    var push = function(x, y, b) { kt.push(t); tv.push(x + ' ' + y); bv.push(b); t += step; };
-    push(o.sweep ? -96 : 0, -26, 0);
-    for (var i = 1; i <= (n || 1); i++) {
-      var d = D * Math.min(1, n ? (i * doc) / depth : 1);
-      if (o.sweep) { push(-96, d, D * Math.min(1, ((i - 1) * doc) / depth)); push(96, d, d); push(96, -26, d); }
-      else { push(0, d, d); push(0, d, d); }
-    }
-    t = dur; kt.push(t); tv.push((o.sweep ? -96 : 0) + ' -26'); bv.push(D);
-    var keys = kt.map(function(x) { return (x / dur).toFixed(4); }).join(';');
-    var anim = CUT_REDUCED ? '' : '<animateTransform attributeName="transform" type="translate" values="' + tv.join(';') + '" keyTimes="' + keys + '" dur="' + dur.toFixed(2) + 's" repeatCount="indefinite"/>';
-    var grow = CUT_REDUCED ? '' : '<animate attributeName="height" values="' + bv.map(function(v) { return v.toFixed(1); }).join(';') + '" keyTimes="' + keys + '" dur="' + dur.toFixed(2) + 's" repeatCount="indefinite"/>';
+    // The bit, per pass: down to the pass depth (and across, sweeping). The
+    // cut is only what the bit has reached so far: it opens as the tip goes
+    // below the stock top (or the last pass's floor), and a sweep widens with
+    // the bit as it crosses, never ahead of it.
+    var plan = sidePassKeys(n, depth, doc, D, !!o.sweep);
+    var keys = plan.keys.map(function(k) { return (k.t / plan.dur).toFixed(4); }).join(';');
+    var timing = '" keyTimes="' + keys + '" dur="' + plan.dur.toFixed(2) + 's" repeatCount="indefinite"/>';
+    var anim = CUT_REDUCED ? '' : '<animateTransform attributeName="transform" type="translate" values="' +
+      plan.keys.map(function(k) { return k.x + ' ' + k.y; }).join(';') + timing;
+    // Swept: the stock's full width to the last floor, then the bit's strip
+    // from the left edge to its right side at the new depth (an L, one path).
+    var region = function(k) {
+      if (!o.sweep) return (k.cut || 0).toFixed(1);
+      var w = (SIDE_ROD_RIGHT + k.x - 40).toFixed(1);
+      return 'M40 ' + top + ' H260 V' + (top + k.floor).toFixed(1) + ' H' + (40 + +w).toFixed(1) + ' V' + (top + k.cut).toFixed(1) + ' H40 Z';
+    };
+    var grow = CUT_REDUCED ? '' : '<animate attributeName="' + (o.sweep ? 'd' : 'height') + '" values="' +
+      plan.keys.map(region).join(';') + timing;
     var removed = o.sweep
-      ? '<rect x="40" y="' + top + '" width="220" height="' + (CUT_REDUCED ? D : 0) + '" class="qc-plan-removed">' + grow + '</rect>'
+      ? '<path d="' + (CUT_REDUCED ? 'M40 ' + top + ' H260 V' + (top + D) + ' H40 Z' : region(plan.keys[0])) + '" class="qc-plan-removed">' + grow + '</path>'
       : '<rect x="146" y="' + top + '" width="18" height="' + (CUT_REDUCED ? D : 0) + '" class="qc-fig-kerf-box">' + grow + '</rect>';
     var dl = (depth > 0 ? depth : '?') + ' ' + u;
     var z0y = o.z0Bottom ? top + H : top;
