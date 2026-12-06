@@ -11698,7 +11698,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     if (dimLaneSpecs) {
       var u = state.unitLabel, o = { x: px, y: py }, dot = { x: ex, y: ey };
       if (off.x) addDim({ kind: 'off', axis: 'ox', field: prefix && 'qc-' + prefix + '-inset', a: o, b: dot, dir: { x: 1, y: 0 }, n: { x: 0, y: off.y > 0 ? 1 : -1 }, value: roundDisplay(off.x) + ' ' + u });
-      if (off.y) addDim({ kind: 'off', axis: 'oy', field: prefix && 'qc-' + prefix + '-inset-y', a: o, b: dot, dir: { x: 0, y: 1 }, n: { x: off.x > 0 ? -1 : 1, y: 0 }, value: roundDisplay(off.y) + ' ' + u });
+      if (off.y) addDim({ kind: 'off', axis: 'oy', field: prefix && 'qc-' + prefix + (insetSplit(prefix) ? '-inset-y' : '-inset'), a: o, b: dot, dir: { x: 0, y: 1 }, n: { x: off.x > 0 ? -1 : 1, y: 0 }, value: roundDisplay(off.y) + ' ' + u });
       return '';
     }
     if (off.x) out += '<line class="qc-inset-mark" x1="' + f(px) + '" y1="' + f(py) + '" x2="' + f(ex) + '" y2="' + f(py) + '"/>' +
