@@ -5667,7 +5667,7 @@
 
   // Parsing what's typed in a length or feed field (1/4", 6.35mm, 100ipm,
   // 8mm*2) comes from the shared ncsender-unit-input library.
-// BEGIN ncsender-unit-input 0.1.8 (57496bc): pasted by node .scripts/sync-unit-input.mjs; edit the library, not this.
+// BEGIN ncsender-unit-input 0.1.9 (4736612): pasted by node .scripts/sync-unit-input.mjs; edit the library, not this.
 // Generated from src/unit-input.js by build.mjs: edit that, then npm run build.
 var NcUnitInput = (function () {
 /**
@@ -6090,7 +6090,7 @@ function wireSteppers(root, opts) {
     if (b.getAttribute('aria-label') !== text) b.setAttribute('aria-label', text);
   }
   function refresh(box) {
-    var el = box.input, s = spec(el), v = valueOf(el), off = el.disabled || el.readOnly, name = nameOf(box);
+    var el = box.input, s = spec(el), v = valueOf(el), off = el.disabled || el.readOnly, name = (opts.nameOf && opts.nameOf(el)) || nameOf(box);
     box.minus.disabled = off || (v != null ? v <= s.min + 1e-9 : s.blankOk);
     box.plus.disabled = off || (v != null && v >= s.max - 1e-9);
     box.el.classList.toggle('is-disabled', !!el.disabled);
@@ -6165,13 +6165,21 @@ function wireSteppers(root, opts) {
   });
   // Disabled and at-the-limit states follow the fields, however they change.
   function sync() { boxes.forEach(refresh); }
-  root.addEventListener('input', sync); root.addEventListener('change', sync);
+  // Typing in a field refreshes its own buttons only: refreshing every box
+  // reads every label, on each key (slow with a hundred fields on a Pi).
+  // A change, or input from anything else, refreshes them all.
+  function onInput(e) {
+    var t = e && e.target;
+    for (var i = 0; i < boxes.length; i++) if (boxes[i].input === t) { refresh(boxes[i]); return; }
+    sync();
+  }
+  root.addEventListener('input', onInput); root.addEventListener('change', sync);
   sync();
   return {
     refresh: sync,
     unwire: function () {
       release();
-      root.removeEventListener('input', sync); root.removeEventListener('change', sync);
+      root.removeEventListener('input', onInput); root.removeEventListener('change', sync);
       boxes.forEach(function (box) {
         box.input.removeEventListener('keydown', onKey);
         box.el.parentNode.insertBefore(box.input, box.el);
@@ -6351,16 +6359,16 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       selector: '.qc-input[data-unit], input.qc-input[type="number"], #qc-poly-inner, #qc-key-length, input.qc-input[id$="-concentric-step"]',
       imperial: function() { return state.isImperial; },
       stepOf: stepOf,
-      onCommit: stepCommitted
+      onCommit: stepCommitted,
+      // QuickCut's labels are often menus (Edge Inset, Slot Length...),
+      // which the library can't read: named as the Help names the field.
+      nameOf: stepButtonName
     });
-    // The library names the buttons from the field's <label> on every input
-    // and change; QuickCut's labels are often menus (Edge Inset, Slot
-    // Length...), which it can't read: named again after it, once a frame.
-    // Once typing pauses, not on every key: naming reads every field's
-    // label (~75 ms a key on the Pi). A press refreshes them first anyway.
+    // Values QuickCut sets from code fire no event: their buttons' limits are
+    // brought up to date once typing pauses (not on every key, ~75 ms on the
+    // Pi). A press refreshes them first anyway.
     ROOT.addEventListener('input', refreshSteppersSoon);
     ROOT.addEventListener('change', refreshSteppersSoon);
-    nameStepButtons();
   }
   var stepperTimer = null;
   function refreshSteppersSoon() {
@@ -6370,19 +6378,14 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       if (rootAlive()) refreshSteppers();
     }, 300);
   }
-  // After a value, limit or disabled state changes from code.
   // The buttons are named after the field as it reads now ("Increase X
   // Extent"), as the Help names its tips; labels change with menus and kinds.
-  function nameStepButtons() {
-    ROOT.querySelectorAll('.nc-step').forEach(function(box) {
-      var el = box.querySelector('input'), name = helpTipName(el, '');
-      if (!name || / switch$/.test(name)) return;
-      var btns = box.querySelectorAll('.nc-step-btn');
-      btns[0].setAttribute('aria-label', 'Decrease ' + name);
-      btns[1].setAttribute('aria-label', 'Increase ' + name);
-    });
+  function stepButtonName(el) {
+    var name = helpTipName(el, '');
+    return name && !/ switch$/.test(name) ? name : '';
   }
-  function refreshSteppers() { if (steppers) { steppers.refresh(); nameStepButtons(); } }
+  // After a value, limit or disabled state changes from code.
+  function refreshSteppers() { if (steppers) steppers.refresh(); }
 
   function mmToDisplay(mm)  { return state.isImperial ? mm * MM_TO_INCH : mm; }
   // Inches back to mm: the shortest mm number that shows as the same
