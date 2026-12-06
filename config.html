@@ -4156,12 +4156,13 @@
     safeZHeightMm: null,
     // This ncSender runs $SAFEZ (ncSenderHasSafeZ): retracts use it.
     safeZCommand: false,
-    // grblHAL $130/$131 (max travel X/Y, mm). Populated on init from
-    // /api/firmware — used by Planer wasteboard mode to auto-fill the
+    // How far X/Y may move (mm): grblHAL $130/$131, less the pull-off soft
+    // limits keep with hard limits on (machineEnvelope). Populated on init
+    // from /api/firmware — used by Planer wasteboard mode to auto-fill the
     // surfacing region with the machine's full travel area.
     machineLimitXmm: 0,
-    // Front-left corner of the machine's travel in machine coordinates
-    // (mm), from the homing settings; null when they don't tell.
+    // Front-left corner of that range in machine coordinates (mm), from
+    // the homing settings; null when they don't tell.
     machineMinXmm: null,
     machineTopZmm: null,
     safeZSetMm: null,
@@ -4323,9 +4324,12 @@
       if (fwSettings && fwSettings['131'] && fwSettings['131'].value) {
         state.machineLimitYmm = parseFloat(fwSettings['131'].value) || 0;
       }
-      var travelMin = machineTravelMin(fwSettings, state.machineLimitXmm, state.machineLimitYmm);
-      if (travelMin) { state.machineMinXmm = travelMin.x; state.machineMinYmm = travelMin.y; }
-      state.machineTopZmm = machineTopZ(fwSettings);
+      var env = machineEnvelope(fwSettings);
+      if (env && env.x && env.y) {
+        state.machineMinXmm = env.x.min; state.machineMinYmm = env.y.min;
+        state.machineLimitXmm = env.x.max - env.x.min; state.machineLimitYmm = env.y.max - env.y.min;
+      }
+      state.machineTopZmm = env && env.z ? env.z.max : null;
       var fwNum = function(k) { return parseFloat(fwSettings && fwSettings[k] && fwSettings[k].value); };
       if (fwNum('110') > 0 && fwNum('111') > 0) state.maxFeedMm = Math.min(fwNum('110'), fwNum('111'));
       if (fwNum('112') > 0) state.maxPlungeMm = fwNum('112');
@@ -6555,35 +6559,37 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     });
   }
 
-  // Where the machine's travel sits in machine coordinates, from grblHAL's
-  // homing settings. With $22 "Set machine origin to 0", homing sets the
-  // home corner to 0, so an axis homing to its minimum ($23 bit set:
-  // search in the negative direction) runs 0…travel and one homing to
-  // its maximum runs -travel…0. Without it, grbl's machine space is
-  // -travel…0 whichever way the axis homes. Unknown (no grblHAL $22
-  // names, or homing off, when machine zero is wherever it powered up):
-  // null, and Wasteboard Surfacing keeps 0…travel.
-  function machineTravelMin(fw, travelX, travelY) {
+  // Where the machine may move, in machine mm, as grblHAL works out its
+  // soft limits once homed (limits_set_work_envelope). With $22 "Set
+  // machine origin to 0", homing sets the home corner to 0, so an axis
+  // homing to its minimum ($23 bit set: search in the negative direction)
+  // runs 0…travel and one homing to its maximum -travel…0. Without it,
+  // grbl's machine space is -travel…0 whichever way the axis homes. With
+  // hard limits on ($21 bit 0), the homing pull-off ($27) comes off each
+  // end grblHAL leaves at a switch (both ends; only the far one when the
+  // origin is set at home), so moves stay clear of the switches: a path to
+  // the travel's edge stops with a soft limit alarm there. { x, y, z } of
+  // { min, max }, each null without its travel ($130-$132). Unknown (no
+  // grblHAL $22 names, or homing off, when machine zero is wherever it
+  // powered up): null.
+  function machineEnvelope(fw) {
     var cycle = fw && fw['22'], dir = fw && fw['23'];
-    if (!cycle || !dir || !(travelX > 0 && travelY > 0)) return null;
+    if (!cycle || !dir) return null;
     var bit = String(cycle.format || '').split(',').indexOf('Set machine origin to 0');
     var flags = parseInt(cycle.value, 10), toMin = parseInt(dir.value, 10);
     if (bit < 0 || !isFinite(flags) || !isFinite(toMin) || !(flags & 1)) return null;
-    var originAtHome = !!(flags & (1 << bit));
-    return { x: originAtHome && (toMin & 1) ? 0 : -travelX, y: originAtHome && (toMin & 2) ? 0 : -travelY };
+    var atHome = !!(flags & (1 << bit));
+    var pull = parseInt(fw['21'] && fw['21'].value, 10) & 1 ? parseFloat(fw['27'] && fw['27'].value) || 0 : 0;
+    var axis = function(id, b) {
+      var t = parseFloat(fw[id] && fw[id].value), r;
+      if (!(t > 0)) return null;
+      if (!atHome) r = { min: pull - t, max: 0 - pull };
+      else r = toMin & b ? { min: 0, max: t - pull } : { min: pull - t, max: 0 };
+      return r.max > r.min ? r : null;
+    };
+    return { x: axis('130', 1), y: axis('131', 2), z: axis('132', 4) };
   }
 
-  // The top of Z travel in machine mm, from the same homing settings: 0,
-  // unless Z homes to its minimum with the machine origin set there, when
-  // it's $132. null when unknown (homing off, no $22 names, no $132).
-  function machineTopZ(fw) {
-    var cycle = fw && fw['22'], dir = fw && fw['23'], travel = parseFloat(fw && fw['132'] && fw['132'].value);
-    if (!cycle || !dir || !(travel > 0)) return null;
-    var bit = String(cycle.format || '').split(',').indexOf('Set machine origin to 0');
-    var flags = parseInt(cycle.value, 10), toMin = parseInt(dir.value, 10);
-    if (bit < 0 || !isFinite(flags) || !isFinite(toMin) || !(flags & 1)) return null;
-    return (flags & (1 << bit)) && (toMin & 4) ? travel : 0;
-  }
   // The highest Z, in work mm, a program may reach: Safe Z or the top of Z
   // travel, whichever is lower, from the work offset's Z (ncSender's WCO,
   // once homed; it includes the loaded tool's length: that tool, read with
@@ -12941,6 +12947,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         if (t) { text += '. ' + t.text; bad = t.bad; }
         var z = originZoneNote();
         if (z) { text += '. ' + z; bad = true; }
+        var wb = view === 'planer' && !t ? wasteboardOriginNote(params) : '';
+        if (wb) { text += '. ' + wb; bad = true; }
         var hn = hopNote(lines);
         if (hn) { text += '. ' + hn.text; if (hn.bad) bad = true; else warn = true; }
         text += '.';
@@ -13082,6 +13090,19 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var from = ' from ' + state.wco.ws + '\u2019s X0 Y0';
     if (!past.length) return { text: 'Fits the machine\u2019s travel' + from, bad: false };
     return { text: 'Runs ' + roundDisplay(mmToDisplay(past[0][1])) + ' ' + state.unitLabel + ' past ' + past[0][0] + from + ': move X0 Y0 or the shape', bad: true };
+  }
+  // Wasteboard Surfacing runs to the edges of the travel, so it must know
+  // where X0 Y0 is on the machine. Not homed, or a firmware whose settings
+  // don't tell where the travel is: it can only assume X0 Y0 is exactly at
+  // the travel's front-left corner, and anywhere else the path runs past
+  // the limits (an alarm, often on Trace). Say so.
+  function wasteboardOriginNote(params) {
+    if (!params || params.mode !== 'wasteboard') return '';
+    if (state.machineMinXmm == null) return 'QuickCut can\u2019t tell where this machine\u2019s travel is from its settings: X0 Y0 must be exactly ' +
+      'at the front-left corner of the travel, or the path runs past the machine\u2019s limits';
+    if (!state.wco) return 'Home the machine so QuickCut can check where X0 Y0 is. Until then X0 Y0 must be exactly at the front-left corner ' +
+      'of the travel, or the path runs past the machine\u2019s limits';
+    return '';
   }
   // ncSender Pro won't start a program whose path, as drawn, starts in a
   // keepout zone, and the drawn path starts at X0 Y0: say so when X0 Y0
@@ -17206,7 +17227,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       'With a pattern, the Origin is a point of the <strong>box around the holes</strong>, OR tap a hole in the preview to make that hole X0 Y0.',
       HELP_CHAMFER + ' On Drill, the card asks for the <strong>Hole Diameter</strong> (the drill&rsquo;s size, as the Tool card holds the V-bit), and the Feed Rate comes back on for the chamfer&rsquo;s laps. <strong>Method</strong> Plunge goes straight down at each hole&rsquo;s center instead, like a countersink, until the V&rsquo;s cone meets the chamfer&rsquo;s edge: quicker, but the V-bit has to be wider than the hole and chamfer, and the tip goes the hole&rsquo;s radius deeper (at 90&deg;). Keep the Origin and pattern the drill program used, so each chamfer lands on its hole.' ] },
     planer: { name: 'Planer', notes: [
-      '<strong>Target Depth</strong> flattens the top: Z0 on the top surface, cutting down <strong>Total Depth</strong>. <strong>Target Thickness</strong>: Z0 on the wasteboard; enter the stock&rsquo;s <strong>Starting Thickness</strong> and Total Depth comes off the top. <strong>Wasteboard Surfacing</strong> covers the machine&rsquo;s whole travel (from grblHAL $130 / $131). With <strong>Bit Edge Past Travel</strong> on, the bit&rsquo;s center goes to the travel&rsquo;s edge, so its edge surfaces a bit radius past it: all of the bed it can reach. Turn it off when a frame, clamp or stop is that close, and the bit&rsquo;s edge stays inside the travel. It works out where that travel is in machine coordinates from the homing settings: 0 to the travel on an axis that homes to its minimum with $22 &ldquo;Set machine origin to 0&rdquo;, otherwise minus the travel to 0, as on most grbl machines. The hint shows the range it found.',
+      '<strong>Target Depth</strong> flattens the top: Z0 on the top surface, cutting down <strong>Total Depth</strong>. <strong>Target Thickness</strong>: Z0 on the wasteboard; enter the stock&rsquo;s <strong>Starting Thickness</strong> and Total Depth comes off the top. <strong>Wasteboard Surfacing</strong> covers the machine&rsquo;s whole travel (from grblHAL $130 / $131). With <strong>Bit Edge Past Travel</strong> on, the bit&rsquo;s center goes to the travel&rsquo;s edge, so its edge surfaces a bit radius past it: all of the bed it can reach. Turn it off when a frame, clamp or stop is that close, and the bit&rsquo;s edge stays inside the travel. It works out where that travel is in machine coordinates from the homing settings: 0 to the travel on an axis that homes to its minimum with $22 &ldquo;Set machine origin to 0&rdquo;, otherwise minus the travel to 0, as on most grbl machines. With hard limits on ($21), grblHAL keeps moves the homing pull-off ($27) clear of the switches, so the travel is that much shorter at those ends. Home the machine first: QuickCut then checks where X0 Y0 is and fits the path to the travel from there. The hint shows the range it found.',
       '<strong>Pattern</strong>: zigzag strokes along Y or X, or a spiral from the outside in. <strong>Stepover</strong> is the % of the bit each stroke moves over.',
       '<strong>Overrun</strong> carries the cut past every edge so the boundary is flat too. The Origin picks which corner of the region (before overrun) is X0 Y0.',
       'With a keepout zone on (ncSender Pro&rsquo;s, or the ATCi tool rack&rsquo;s in the firmware), <strong>Wasteboard Surfacing</strong> shows <strong>Avoid Keepout Zone</strong>: the surfacing leaves out each zone plus the bit radius and 3&nbsp;mm (1/8&nbsp;in), cutting the rest of the bed around them, and lifts to machine safe Z before crossing to the next area. A zone outside the machine&rsquo;s travel is named as not avoided. Once the machine is homed, the program is made from where X0&nbsp;Y0 is then (homing&rsquo;s pull-off often leaves it a few mm in from the corner), so the travel and the zones line up; don&rsquo;t move X0&nbsp;Y0 before running it.' ] },
