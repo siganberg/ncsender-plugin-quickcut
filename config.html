@@ -1597,7 +1597,7 @@
   /* e.g. Feed Rate on the Drill tab, where every move is at the Plunge Rate. */
   .qc-input:disabled { opacity: 0.5; cursor: not-allowed; }
   .qc-relief-field.qc-relief-off { opacity: 0.5; }
-  .qc-relief-field.qc-relief-off .qc-select { cursor: not-allowed; }
+  .qc-relief-field.qc-relief-off :is(.qc-select, .qc-seg button) { cursor: not-allowed; }
   /* - value + (wireStepButtons): the box takes the field's frame, height,
      colour and corners, its focus ring and its error border. */
   .nc-step { height: auto; min-height: 40px; border-radius: 8px; border-color: var(--color-border); background: var(--color-surface); }
@@ -10645,7 +10645,11 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     });
     $('qc-rect-top-align').addEventListener('change', updateRectanglePreview);
     wireTriangle();
-    $('qc-rect-kind').addEventListener('change', function() { showRectKind(true); updateRectanglePreview(); kindPicked('rectangle'); });
+    $('qc-rect-kind').addEventListener('change', function() {
+      // A corner tapped on the old kind's preview is another point (or none) on this one.
+      if (/^corner:/.test($('qc-rect-origin').value)) setOriginPickerValue('qc-rect-origin', 'center');
+      showRectKind(true); updateRectanglePreview(); kindPicked('rectangle');
+    });
     $('qc-rect-arch-style').addEventListener('change', function() { recheckField('qc-rect-arch-rise'); updateRectanglePreview(); });
     // Reopening on Pointed Arch sets the top before this listener exists:
     // its Rise is checked here, so a too-low Rise is flagged as on a click.
@@ -11419,9 +11423,16 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     SELECT_SEGS.push([sel, seg]);
     syncSelectSegs();
   }
+  // The buttons follow their menu: its value, and whether it's greyed out
+  // (with the tip saying why, as Corner Relief's when the bit fits).
   function syncSelectSegs() {
-    SELECT_SEGS.forEach(function(p) {
-      p[1].querySelectorAll('button').forEach(function(b) { var on = b.getAttribute('data-v') === p[0].value; b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
+    (SELECT_SEGS || []).forEach(function(p) {
+      p[1].querySelectorAll('button').forEach(function(b) {
+        var on = b.getAttribute('data-v') === p[0].value;
+        b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
+        b.disabled = p[0].disabled;
+      });
+      p[1].title = p[0].title;
     });
   }
   function figAxes(x, y) {
@@ -12988,6 +12999,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     sel.disabled = fits;
     sel.closest('.qc-relief-field').classList.toggle('qc-relief-off', fits);
     sel.title = fits ? "Not needed: the bit can cut this Corner Radius. Make the Corner Radius smaller than the bit's radius to use it." : sel.getAttribute('data-title');
+    syncSelectSegs();
   }
   function reliefStyle(prefix, cutType) {
     var style = $('qc-' + prefix + '-corner-relief').value;
