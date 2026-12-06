@@ -4377,12 +4377,13 @@
     ROOT.addEventListener('change', function(e) {
       if (e.target.classList && e.target.classList.contains('qc-label-select')) fitLabelSelects(e.target.parentNode);
     });
-    if (document.fonts) document.fonts.ready.then(function() { fitLabelSelects(ROOT); });
+    if (document.fonts) document.fonts.ready.then(function() { labelFitEpoch = (labelFitEpoch || 0) + 1; fitLabelSelects(ROOT); });
     // A font that loads later (ncSender's Inter, first drawn here) changes
     // the words' width: fit them again.
     if (document.fonts && document.fonts.addEventListener) {
       document.fonts.addEventListener('loadingdone', function refit() {
         if (!rootAlive()) { document.fonts.removeEventListener('loadingdone', refit); return; }
+        labelFitEpoch = (labelFitEpoch || 0) + 1;
         fitLabelSelects(ROOT);
       });
     }
@@ -6355,15 +6356,19 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     // The library names the buttons from the field's <label> on every input
     // and change; QuickCut's labels are often menus (Edge Inset, Slot
     // Length...), which it can't read: named again after it, once a frame.
-    var renaming = false;
-    var renameSoon = function() {
-      if (renaming) return;
-      renaming = true;
-      requestAnimationFrame(function() { renaming = false; nameStepButtons(); });
-    };
-    ROOT.addEventListener('input', renameSoon);
-    ROOT.addEventListener('change', renameSoon);
+    // Once typing pauses, not on every key: naming reads every field's
+    // label (~75 ms a key on the Pi). A press refreshes them first anyway.
+    ROOT.addEventListener('input', refreshSteppersSoon);
+    ROOT.addEventListener('change', refreshSteppersSoon);
     nameStepButtons();
+  }
+  var stepperTimer = null;
+  function refreshSteppersSoon() {
+    if (stepperTimer) clearTimeout(stepperTimer);
+    stepperTimer = setTimeout(function() {
+      stepperTimer = null;
+      if (rootAlive()) refreshSteppers();
+    }, 300);
   }
   // After a value, limit or disabled state changes from code.
   // The buttons are named after the field as it reads now ("Increase X
@@ -12888,6 +12893,13 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       var opt = sel.options[sel.selectedIndex];
       if (!opt) return;
       var cs = getComputedStyle(sel), job = { sel: sel, text: opt.text, cs: cs, w: 0 };
+      // Fitted already to these words in this font: nothing to do. The
+      // run note fits the tab's menus on every keystroke, and measuring
+      // lays the page out (~140 ms a key on the Pi). A menu measured while
+      // hidden (on a canvas) is measured again once it's shown.
+      job.key = [labelFitEpoch, opt.text, cs.font, cs.letterSpacing, cs.textTransform, cs.boxSizing,
+        cs.paddingLeft, cs.paddingRight].join('|');
+      if (sel._qcFitKey === job.key && (!sel._qcFitHidden || !sel.offsetParent)) return;
       if (sel.offsetParent && sel.parentNode) {
         job.probe = document.createElement('span');
         job.probe.textContent = opt.text;
@@ -12912,8 +12924,12 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       // one) and 2px to spare, whatever padding a stylesheet gives it.
       var pad = cs.boxSizing === 'border-box' ? (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : 0;
       job.sel.style.width = Math.ceil(w + pad + 2) + 'px';
+      job.sel._qcFitKey = job.key;
+      job.sel._qcFitHidden = !job.probe || !job.w;
     });
   }
+  // Raised when a font loads, so every menu is measured again.
+  var labelFitEpoch = 0;
   function fitLabelSelects(root) {
     fitLabelSelectList(Array.prototype.slice.call(root.querySelectorAll('select.qc-label-select')));
   }
@@ -12923,7 +12939,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var view = state.currentTab, pv = RUN_VIEWS[view];
     var section = ROOT.querySelector('.qc-content[data-view="' + view + '"]');
     if (section) fitLabelSelects(section);
-    refreshSteppers();
+    refreshSteppersSoon();
     updateToolSummary();
     var note = section && section.querySelector('.qc-run-note');
     if (!note) return;
