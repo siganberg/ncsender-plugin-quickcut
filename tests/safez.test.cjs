@@ -123,7 +123,7 @@ test('every $SAFEZ line fits in 79 plain ASCII characters', () => {
 
 test('config.html carries the same retract code as lib/quickcut-gcode.cjs', () => {
   const norm = (s) => s.split('\n').map(l => l.trim()).join('\n');
-  for (const name of ['coreSafeZLine', 'safeZRetract', 'machineSafeZLine', 'programFooter', 'penLimited']) {
+  for (const name of ['machineTopZ', 'g53ZLine', 'topZLine', 'coreSafeZLine', 'safeZRetract', 'machineSafeZLine', 'programFooter', 'penLimited']) {
     assert.equal(norm(fnSource(html, name)), norm(fnSource(lib, name)), name);
   }
   // The header differs only in comments elsewhere; its retract lines match.
@@ -131,9 +131,32 @@ test('config.html carries the same retract code as lib/quickcut-gcode.cjs', () =
   assert.deepEqual(retracts(html), retracts(lib));
 });
 
-test('the dialog passes safeZCommand wherever it passes safeZHeightMm', () => {
-  const heights = (html.match(/safeZHeightMm:\s+state\.safeZHeightMm,\n\s+safeZCommand:\s+state\.safeZCommand\n/g) || []).length;
+test('the dialog passes safeZCommand and machineTopZMm wherever it passes safeZHeightMm', () => {
+  const heights = (html.match(/safeZHeightMm:\s+state\.safeZHeightMm,\n\s+safeZCommand:\s+state\.safeZCommand,\n\s+machineTopZMm:\s+state\.machineTopZmm\n/g) || []).length;
   assert.equal(heights, (html.match(/safeZHeightMm:\s+state\.safeZHeightMm/g) || []).length);
   assert.ok(heights >= 9);
   assert.match(html, /ncSenderHasSafeZ\(BASE_URL\)\.then\(function\(ok\) \{ state\.safeZCommand = ok; \}\);/);
+});
+
+// grblHAL with hard limits ($21) and no "Set machine origin to 0" stops Z
+// $27 under machine 0: G53 G0 Z0 there is a soft-limit alarm (error:2).
+test('G53 moves stop at the top of Z travel', () => {
+  const zs = (g) => g.split('\n').filter(l => /\bG53\b/.test(l)).map(l => +/Z(-?[\d.]+)/.exec(l)[1]);
+  const run = (imp, p) => makeQuickCutGenerator(imp).generateRectangleProgram({ ...rect, ...p });
+  // No Safe Z: machine Z0 unless the top is lower.
+  assert.deepEqual([...new Set(zs(run(false, { safeZHeightMm: null })))], [0]);
+  let g = run(false, { safeZHeightMm: null, machineTopZMm: -1.5, toolNumber: 2 });
+  assert.deepEqual([...new Set(zs(g))], [-1.5]);
+  assert.match(g, /G53 G0 Z-1\.500 ; Move to the top of Z travel/);
+  assert.match(g, /G53 G0 Z-1\.500 ; Return to the top of Z travel/);
+  // Safe Z above the top comes down to it; under it, it stays.
+  assert.deepEqual([...new Set(zs(run(false, { safeZHeightMm: 0, machineTopZMm: -2 })))], [-2]);
+  assert.deepEqual([...new Set(zs(run(false, { safeZHeightMm: -5, machineTopZMm: -2 })))], [-5]);
+  // Inches round down, never past the top: -1 mm is -0.03937 in.
+  for (const z of zs(run(true, { safeZHeightMm: 0, machineTopZMm: -1 }))) assert.ok(z <= -1 * 0.0393701, z);
+  assert.deepEqual([...new Set(zs(run(true, { safeZHeightMm: 0, machineTopZMm: -1 })))], [-0.04]);
+  // Top 0 or unknown: unchanged.
+  assert.equal(run(false, { safeZHeightMm: -3, machineTopZMm: 0 }), run(false, { safeZHeightMm: -3 }));
+  // $SAFEZ is ncSender's: left alone.
+  assert.doesNotMatch(run(false, { safeZHeightMm: 0, machineTopZMm: -2, safeZCommand: true }), /\bG53\b/);
 });

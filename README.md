@@ -292,7 +292,7 @@ An Arc Slot with a **Circular (Path Direction)** pattern of **Radius 0**: each c
 - **Pen, drag knife or laser:** QuickCut knows the tool when it's picked from the tool menu or, without a tool changer, when it's the tool in the spindle and Bit Diameter is its size. A tool whose type in ncSender's tool table is Pen or Drag Knife never starts the spindle, goes no deeper than its **Max plunge** (Total Depth and Depth of Cut are held to it), and like a tool whose name says laser, goes straight down at the start of each cut instead of ramping or spiralling in. A post-processor such as the Drag Knife plugin then gets plain closed paths. A laser keeps its `M3`: Spindle RPM is its power. None of them can cut a chamfer, which takes a spinning V-bit.
 - **Spindle:** **Delay** waits after starting the spindle so it reaches speed. **Mist** and **Flood** turn on coolant (M7 / M8).
 - **Tool summary:** the Tool and Spindle cards scroll with the tab; once they're out of view, one line at the top sums them up, and tapping it goes back up to them.
-- **Units** follow ncSender's units setting (metric or imperial), and **Safe Z** follows its `safeZHeight` setting, or machine Z0 when it's unset.
+- **Units** follow ncSender's units setting (metric or imperial), and **Safe Z** follows its `safeZHeight` setting, or machine Z0 when it's unset. With grblHAL's hard limits on (`$21`) and no "Set machine origin to 0", Z can't reach machine 0 (the homing pull-off, `$27`, stays off the switch), so those moves stop at the top of Z travel instead, Safe Z too when it's set above it. Newer ncSender runs its own `$SAFEZ` instead.
 - Each tab remembers its own settings, and the values you last generated with.
 
 ## Problems and the run note

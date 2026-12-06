@@ -6455,7 +6455,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       hopCeilingMm:  hopCeilingMm(),
       hopTool:       state.wco ? state.wco.tool : 0,
       safeZHeightMm:   state.safeZHeightMm,
-      safeZCommand:    state.safeZCommand
+      safeZCommand:    state.safeZCommand,
+      machineTopZMm:    state.machineTopZmm
     }));
   }
 
@@ -6520,7 +6521,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       hopCeilingMm:  hopCeilingMm(),
       hopTool:       state.wco ? state.wco.tool : 0,
       safeZHeightMm:   state.safeZHeightMm,
-      safeZCommand:    state.safeZCommand
+      safeZCommand:    state.safeZCommand,
+      machineTopZMm:    state.machineTopZmm
     }));
   }
 
@@ -6555,7 +6557,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       hopCeilingMm:  hopCeilingMm(),
       hopTool:       state.wco ? state.wco.tool : 0,
       safeZHeightMm:   state.safeZHeightMm,
-      safeZCommand:    state.safeZCommand
+      safeZCommand:    state.safeZCommand,
+      machineTopZMm:    state.machineTopZmm
     });
   }
 
@@ -6706,7 +6709,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       hopCeilingMm:  hopCeilingMm(),
       hopTool:       state.wco ? state.wco.tool : 0,
       safeZHeightMm:   state.safeZHeightMm,
-      safeZCommand:    state.safeZCommand
+      safeZCommand:    state.safeZCommand,
+      machineTopZMm:    state.machineTopZmm
     });
   }
 
@@ -6780,7 +6784,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       hopCeilingMm:  hopCeilingMm(),
       hopTool:       state.wco ? state.wco.tool : 0,
       safeZHeightMm:   state.safeZHeightMm,
-      safeZCommand:    state.safeZCommand
+      safeZCommand:    state.safeZCommand,
+      machineTopZMm:    state.machineTopZmm
     });
   }
 
@@ -6862,7 +6867,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       hopCeilingMm: hopCeilingMm(),
       hopTool:      state.wco ? state.wco.tool : 0,
       safeZHeightMm: state.safeZHeightMm,
-      safeZCommand:  state.safeZCommand
+      safeZCommand:  state.safeZCommand,
+      machineTopZMm:  state.machineTopZmm
     }));
   }
 
@@ -15564,7 +15570,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       hopCeilingMm: hopCeilingMm(),
       hopTool:      state.wco ? state.wco.tool : 0,
       safeZHeightMm: state.safeZHeightMm,
-      safeZCommand:  state.safeZCommand
+      safeZCommand:  state.safeZCommand,
+      machineTopZMm:  state.machineTopZmm
     }));
   }
 
@@ -15882,7 +15889,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       hopCeilingMm: hopCeilingMm(),
       hopTool:      state.wco ? state.wco.tool : 0,
       safeZHeightMm: state.safeZHeightMm,
-      safeZCommand:  state.safeZCommand
+      safeZCommand:  state.safeZCommand,
+      machineTopZMm:  state.machineTopZmm
     }));
   }
 
@@ -16792,7 +16800,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       hopCeilingMm: hopCeilingMm(),
       hopTool:      state.wco ? state.wco.tool : 0,
       safeZHeightMm: state.safeZHeightMm,
-      safeZCommand:  state.safeZCommand
+      safeZCommand:  state.safeZCommand,
+      machineTopZMm:  state.machineTopZmm
     }));
   }
 
@@ -17824,9 +17833,29 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     // every ramp and helix (set by programHeader from straightEntry).
     var straightIn = false;
 
-    function coreSafeZLine(safeZHeightMm) {
+    // params.machineTopZMm: the highest machine Z the firmware allows (mm),
+    // under 0 when grblHAL's hard limits keep the homing pull-off ($27) off
+    // the top: G53 Z0 there is a soft-limit alarm. Safe Z moves stop at it,
+    // rounded down, never up into it, in inches.
+    function machineTopZ(params) {
+      var t = params && params.machineTopZMm;
+      return typeof t === 'number' && isFinite(t) && t < 0 ? t : null;
+    }
+    function g53ZLine(zMm, params) {
+      var k = isImperial ? 0.0393701 : 1;
+      var top = machineTopZ(params);
+      var z = (zMm * k).toFixed(3);
+      if (top !== null && +z > top * k) z = (Math.floor(top * k * 1000 + 1e-9) / 1000).toFixed(3);
+      return 'G53 G0 Z' + z;
+    }
+    function coreSafeZLine(safeZHeightMm, params) {
       if (typeof safeZHeightMm !== 'number' || !isFinite(safeZHeightMm)) return null;
-      return 'G53 G0 Z' + (isImperial ? (safeZHeightMm * 0.0393701) : safeZHeightMm).toFixed(3);
+      return g53ZLine(safeZHeightMm, params);
+    }
+    // No Safe Z: machine Z0, or the top of Z travel when that's lower.
+    function topZLine(params, note) {
+      return machineTopZ(params) === null ? 'G53 G0 Z0' + (note ? ' ; ' + note + ' machine Z0' : '')
+        : g53ZLine(0, params) + (note ? ' ; ' + note + ' the top of Z travel' : '');
     }
 
     // ncSender 2.0.228 and Pro 2.0.326 run $SAFEZ: up to the Safe Z setting
@@ -17905,33 +17934,33 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       lines.push('G90 ; Absolute positioning');
       lines.push('G94 ; Feed rate per minute');
       lines.push('');
-      var csz = coreSafeZLine(params.safeZHeightMm);
+      var csz = coreSafeZLine(params.safeZHeightMm, params);
       var sz = safeZRetract(params, 'Move to safe Z');
       if (sz) lines.push(sz);
       else if (csz) lines.push(csz + ' ; Move to safe Z');
-      else lines.push('G53 G0 Z0 ; Move to machine Z0');
+      else lines.push(topZLine(params, 'Move to'));
       // A tool changer's machine: change to the bit's tool first, then back
       // up to safe Z, as the tool change may leave it lower.
       if (params.toolNumber > 0) {
         lines.push(toolChangeLine(params));
         lines.push(unitsCode + ' G90 ; Units and absolute again after it');
-        lines.push(sz || ((csz || 'G53 G0 Z0') + ' ; Move to safe Z'));
+        lines.push(sz || ((csz || topZLine(params)) + ' ; Move to safe Z'));
       }
       lines.push('');
       return lines;
     }
 
     function machineSafeZLine(params) {
-      return safeZRetract(params) || coreSafeZLine(params.safeZHeightMm) || 'G53 G0 Z0';
+      return safeZRetract(params) || coreSafeZLine(params.safeZHeightMm, params) || topZLine(params);
     }
 
     function programFooter(params) {
       var lines = [];
-      var csz = coreSafeZLine(params.safeZHeightMm);
+      var csz = coreSafeZLine(params.safeZHeightMm, params);
       var sz = safeZRetract(params, 'Return to safe Z');
       if (sz) lines.push(sz);
       else if (csz) lines.push(csz + ' ; Return to safe Z');
-      else lines.push('G53 G0 Z0 ; Return to machine Z0');
+      else lines.push(topZLine(params, 'Return to'));
       if (params.mistM7 || params.floodM8) lines.push('M9 ; Coolant off');
       if (params.spindleRpm > 0 && toolSpins(params)) lines.push('M5 ; Stop spindle');
       lines.push('M30 ; Program end');
