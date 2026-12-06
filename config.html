@@ -470,6 +470,13 @@
   }
   body.theme-light .qc-exp-tag { color: #b45309; }
   .qc-save-toggle.qc-help-switches { flex-direction: column; align-items: flex-end; gap: 8px; }
+  /* Preview Motion beside the two switches, so the header keeps its height. */
+  .qc-save-toggle.qc-help-switches:has(.qc-motion) { display: grid; grid-template-columns: auto auto; column-gap: 20px; row-gap: 8px; align-items: center; justify-items: end; }
+  .qc-help-switches > label { grid-column: 2; }
+  .qc-motion { grid-column: 1; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+  .qc-motion .qc-seg { width: 290px; }
+  .qc-motion .qc-seg button { min-height: 30px; }
+  .qc-panel-header:has(.qc-motion) .qc-panel-title-row { padding-right: 550px; }
   /* Save to File Manager sits top-right of whichever shape's header is showing;
      the title row leaves room for it rather than running underneath. */
   .qc-panel-header { position: relative; }
@@ -4118,6 +4125,14 @@
               <span class="qc-switch-track"></span>
             </span>
           </label>
+          <div class="qc-switch-label qc-motion" title="How the shape previews move. Smooth: 30 frames a second. Low Power: 15, for a slow computer such as a Raspberry Pi (about a third of the work). Still: no movement at all. Each moving frame redraws the whole window, so fewer frames leave more for typing and for ncSender.">
+            <span>Preview Motion</span>
+            <div class="qc-seg qc-seg--3" id="qc-motion-seg" role="radiogroup" aria-label="Preview Motion">
+              <button type="button" role="radio" data-v="smooth" aria-checked="true" class="on">Smooth</button>
+              <button type="button" role="radio" data-v="low" aria-checked="false">Low Power</button>
+              <button type="button" role="radio" data-v="still" aria-checked="false">Still</button>
+            </div>
+          </div>
           <label class="qc-switch-label" title="Show a field's tip below it after it's been touched (or tabbed to) for a second">
             <span>Touch Tooltips</span>
             <span class="qc-switch">
@@ -4771,30 +4786,80 @@
   // at the next one: nobody watches them that long, and on a Pi they keep
   // a core about 7% busy (1% held).
   var IDLE_PAUSE_MS = 10 * 60 * 1000;
+  // Preview Motion (Help): the animations are held still and moved on by a
+  // clock here, 30 or 15 times a second, not at the screen's 60: each frame
+  // lays out and paints the whole dialog, whatever moves (~40% less work at
+  // 30, ~65% at 15; the textures cost nothing). Still: no frames at all.
+  var MOTION_FPS = { smooth: 30, low: 15, still: 0 };
+  var previewMotion = 'smooth';
+  var motionRestart = null;
+  function setPreviewMotion(mode, save) {
+    if (!(mode in MOTION_FPS)) mode = 'smooth';
+    previewMotion = mode;
+    ROOT.querySelectorAll('#qc-motion-seg button').forEach(function(b) {
+      var on = b.getAttribute('data-v') === mode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    if (save) persistSettings({ common: { previewMotion: mode } });
+    if (motionRestart) motionRestart();
+  }
   function wireIdlePause() {
-    var timer = null, paused = false, events = ['pointerdown', 'keydown', 'wheel'];
-    function setPaused(on) {
-      if (paused === on) return;
-      paused = on;
-      ROOT.classList.toggle('qc-anim-paused', on);
+    var timer = null, idle = false, events = ['pointerdown', 'keydown', 'wheel'];
+    // The previews' own time: it runs only while they move, so they carry
+    // on from where they stopped. Each SVG keeps its offset from it.
+    var clock = 0, last = null, ticker = null, seen = new WeakMap();
+    var ANIMS = 'animate, animateTransform, animateMotion, set';
+    function tick() {
+      if (!rootAlive()) { clearInterval(ticker); ticker = null; return; }
+      var now = performance.now(), dt = last == null ? 0 : (now - last) / 1000;
+      last = now;
+      clock += dt;
       ROOT.querySelectorAll('svg').forEach(function(svg) {
-        if (svg.pauseAnimations) { if (on) svg.pauseAnimations(); else svg.unpauseAnimations(); }
+        if (!svg.setCurrentTime || !svg.querySelector(ANIMS)) return;
+        if (!svg.animationsPaused()) svg.pauseAnimations();
+        var s = seen.get(svg);
+        if (!s) { s = { base: svg.getCurrentTime(), at: clock }; seen.set(svg, s); }
+        svg.setCurrentTime(s.base + clock - s.at);
       });
+      // CSS animations (a spinning bit): held by qc-anim-paused, moved on here.
+      if (dt && ROOT.getAnimations) ROOT.getAnimations({ subtree: true }).forEach(function(a) {
+        if (a.currentTime != null) a.currentTime += dt * 1000;
+      });
+    }
+    function restart() {
+      clearInterval(ticker);
+      ticker = null;
+      last = null;
+      ROOT.classList.add('qc-anim-paused');
+      ROOT.querySelectorAll('svg').forEach(function(svg) { if (svg.pauseAnimations) svg.pauseAnimations(); });
+      var fps = MOTION_FPS[previewMotion];
+      if (idle || !fps || !rootAlive()) return;
+      tick();
+      ticker = setInterval(tick, 1000 / fps);
+    }
+    motionRestart = restart;
+    function setIdle(on) {
+      if (idle === on) return;
+      idle = on;
+      restart();
     }
     function wake() {
       if (!rootAlive()) {
         events.forEach(function(t) { document.removeEventListener(t, wake, true); });
         document.removeEventListener('visibilitychange', onShown);
         clearTimeout(timer);
+        clearInterval(ticker);
         return;
       }
-      setPaused(false);
+      setIdle(false);
       clearTimeout(timer);
-      timer = setTimeout(function() { if (rootAlive()) setPaused(true); }, IDLE_PAUSE_MS);
+      timer = setTimeout(function() { if (rootAlive()) setIdle(true); }, IDLE_PAUSE_MS);
     }
-    function onShown() { if (document.hidden) setPaused(true); else wake(); }
+    function onShown() { if (document.hidden) setIdle(true); else wake(); }
     events.forEach(function(t) { document.addEventListener(t, wake, true); });
     document.addEventListener('visibilitychange', onShown);
+    restart();
     wake();
   }
   var num = function(id, def) {
@@ -9799,6 +9864,10 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       else experimentalRead = experimentalDefault();
       $('qc-experimental').addEventListener('change', function(evt) {
         if (evt.isTrusted) setExperimental($('qc-experimental').checked, true);
+      });
+      setPreviewMotion(common.previewMotion || 'smooth');
+      ROOT.querySelectorAll('#qc-motion-seg button').forEach(function(b) {
+        b.addEventListener('click', function() { setPreviewMotion(b.getAttribute('data-v'), true); });
       });
       $('qc-touch-tips').checked = common.touchTooltips !== false;
       $('qc-touch-tips').addEventListener('change', function() {
