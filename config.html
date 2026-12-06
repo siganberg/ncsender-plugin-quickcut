@@ -1805,6 +1805,8 @@
   .qc-seg--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .qc-seg button { -webkit-appearance: none; appearance: none; min-height: 36px; padding: 0 6px !important; border: 0 !important; border-radius: 7px !important; background: transparent !important; color: var(--color-text-secondary) !important; font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .qc-seg button.on { background: var(--color-accent) !important; color: #fff !important; }
+  /* Off: faded, no hand, and ncSender's hover fade doesn't make it look live. */
+  .qc-seg button:disabled, .qc-seg button:disabled:hover { opacity: 0.35 !important; cursor: not-allowed !important; }
   /* Figures in the 3D probe calibration style. */
   .qc-cut-fig text { font-family: inherit; }
   .qc-fig-edge { stroke: color-mix(in srgb, var(--color-text-primary) 28%, transparent); stroke-width: 1; }
@@ -2587,6 +2589,8 @@
                     <option value="xy">Edge Inset XY</option>
                     <option value="center">Center Inset</option>
                     <option value="xy-center">Center Inset XY</option>
+                    <option value="shift-both">Shift</option>
+                    <option value="shift">Shift XY</option>
                   </select>
                   <div class="qc-inset-inputs">
                     <input aria-labelledby="qc-rect-inset-mode" class="qc-input" type="text" autocomplete="off" spellcheck="false" data-unit="length" id="qc-rect-inset" step="0.1" value="0" title="Keeps the cut this far in from the origin point, toward the shape; negative moves it out past the origin. Only for a corner or edge origin.">
@@ -2834,6 +2838,8 @@
                     <option value="xy">Edge Inset XY</option>
                     <option value="center">Center Inset</option>
                     <option value="xy-center">Center Inset XY</option>
+                    <option value="shift-both">Shift</option>
+                    <option value="shift">Shift XY</option>
                   </select>
                   <div class="qc-inset-inputs">
                     <input aria-labelledby="qc-circ-inset-mode" class="qc-input" type="text" autocomplete="off" spellcheck="false" data-unit="length" id="qc-circ-inset" step="0.1" value="0" title="Keeps the cut this far in from the origin point, toward the shape; negative moves it out past the origin. Only for a corner or edge origin.">
@@ -3059,6 +3065,8 @@
                     <option value="xy">Edge Inset XY</option>
                     <option value="center">Center Inset</option>
                     <option value="xy-center">Center Inset XY</option>
+                    <option value="shift-both">Shift</option>
+                    <option value="shift">Shift XY</option>
                   </select>
                   <div class="qc-inset-inputs">
                     <input aria-labelledby="qc-poly-inset-mode" class="qc-input" type="text" autocomplete="off" spellcheck="false" data-unit="length" id="qc-poly-inset" step="0.1" value="0" title="Keeps the cut this far in from the origin point, toward the shape; negative moves it out past the origin. Only for a corner or edge origin.">
@@ -3304,6 +3312,8 @@
                     <option value="xy">Edge Inset XY</option>
                     <option value="center">Center Inset</option>
                     <option value="xy-center">Center Inset XY</option>
+                    <option value="shift-both">Shift</option>
+                    <option value="shift">Shift XY</option>
                   </select>
                   <div class="qc-inset-inputs">
                     <input aria-labelledby="qc-slt-inset-mode" class="qc-input" type="text" autocomplete="off" spellcheck="false" data-unit="length" id="qc-slt-inset" step="0.1" value="0" title="Keeps the cut this far in from the origin point, toward the shape; negative moves it out past the origin. Only for a corner or edge origin.">
@@ -6202,10 +6212,28 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   }
   var roundInches = NcUnitInput.roundInches;
 
+  // Offsets and turns, where 0 means none: Inset / Shift, Pattern Angle,
+  // the circular pattern's Start Angle, a shape's own turn. Left blank,
+  // they read 0 rather than an error. Sizes, depths, feeds, spacings and
+  // V or tip angles stay errors when blank: 0 would be a bad cut there.
+  function zeroWhenBlank(id) {
+    return /^qc-(circ|rect|poly|slt|key|drl)-(inset|inset-y|pattern-angle|pattern-start-angle|start-angle)$/.test(id)
+      || id === 'qc-slt-angle';
+  }
+  function fillBlankZero(el) {
+    if (!el.id || !zeroWhenBlank(el.id) || el.disabled || el.readOnly || String(el.value).trim()) return false;
+    el.value = '0';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }
+
   function wireUnitFields() {
     function onBlur(evt) {
       if (!rootAlive()) { document.removeEventListener('blur', onBlur, true); return; }
       var el = evt.target;
+      // Before the field's own blur check, so a blank offset isn't flagged.
+      if (el && el.id && ROOT.contains(el) && fillBlankZero(el)) return;
       if (el && el.getAttribute && el.getAttribute('data-unit') && ROOT.contains(el)) normalizeUnitField(el);
     }
     document.addEventListener('blur', onBlur, true);
@@ -11659,6 +11687,27 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     window.addEventListener('resize', function() { ROOT.querySelectorAll('svg').forEach(fitAxes); });
   }
 
+  // Shift, drawn as the Inset is: from the crosshair along X, then along Y
+  // to the origin point (+Y back, drawn upward), each labelled.
+  function shiftMarks(off, px, py, scale, prefix) {
+    if (!isFinite(off.x) || !isFinite(off.y) || !(off.x || off.y)) return '';
+    var f = function(n) { return n.toFixed(2); };
+    var ex = px + off.x * scale, ey = py - off.y * scale, out = '';
+    // A big top view: in the lanes (addDim), X on the side away from the
+    // dot, Y too.
+    if (dimLaneSpecs) {
+      var u = state.unitLabel, o = { x: px, y: py }, dot = { x: ex, y: ey };
+      if (off.x) addDim({ kind: 'off', axis: 'ox', field: prefix && 'qc-' + prefix + '-inset', a: o, b: dot, dir: { x: 1, y: 0 }, n: { x: 0, y: off.y > 0 ? 1 : -1 }, value: roundDisplay(off.x) + ' ' + u });
+      if (off.y) addDim({ kind: 'off', axis: 'oy', field: prefix && 'qc-' + prefix + (insetSplit(prefix) ? '-inset-y' : '-inset'), a: o, b: dot, dir: { x: 0, y: 1 }, n: { x: off.x > 0 ? -1 : 1, y: 0 }, value: roundDisplay(off.y) + ' ' + u });
+      return '';
+    }
+    if (off.x) out += '<line class="qc-inset-mark" x1="' + f(px) + '" y1="' + f(py) + '" x2="' + f(ex) + '" y2="' + f(py) + '"/>' +
+      '<text class="qc-inset-label" x="' + f((px + ex) / 2) + '" y="' + f(py + (off.y > 0 ? 3 : -3)) + '" text-anchor="middle" dominant-baseline="' + (off.y > 0 ? 'hanging' : 'auto') + '">' + roundDisplay(off.x) + '</text>';
+    if (off.y) out += '<line class="qc-inset-mark" x1="' + f(ex) + '" y1="' + f(py) + '" x2="' + f(ex) + '" y2="' + f(ey) + '"/>' +
+      '<text class="qc-inset-label" x="' + f(ex + (off.x < 0 ? -3 : 3)) + '" y="' + f((py + ey) / 2) + '" text-anchor="' + (off.x < 0 ? 'end' : 'start') + '" dominant-baseline="middle">' + roundDisplay(off.y) + '</text>';
+    return out;
+  }
+
   // Origin crosshair for the shape previews, as on Drill: X0 Y0 at
   // (px, py) in the SVG's coordinates. With a pattern the origin can lie
   // outside the drawn copy; then there's nothing to mark, so no crosshair.
@@ -11678,6 +11727,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   function insetMarks(prefix, px, py, scale) {
     var el = $('qc-' + prefix + '-inset'), o = $('qc-' + prefix + '-origin');
     if (!el || !o || el.disabled || !(scale > 0)) return '';
+    if (insetShiftMode(prefix)) return shiftMarks(insetXY(prefix), px, py, scale, prefix);
     var ins = insetXY(prefix);
     var v = o.value;
     var sx = /left/.test(v) ? 1 : /right/.test(v) ? -1 : 0;
@@ -11721,10 +11771,17 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // edge of the cut or to the copies' centers. The generator takes a
   // number or { x, y } (edge), or { x, y, to: 'center', both } (center),
   // and settings keep it that way; older settings are all edge.
-  function insetSplit(prefix) { return /^xy/.test($('qc-' + prefix + '-inset-mode').value); }
+  // Shift (Circle): the origin point lands at X, Y from X0 Y0 (+X right, +Y
+  // back), from any origin point, the center too; { x, y, to: 'shift' }.
+  // Shift with X and Y kept equal (the lock) is 'shift-both'.
+  function insetShiftMode(prefix) { return /^shift/.test($('qc-' + prefix + '-inset-mode').value); }
+  function insetHasShift(prefix) { return !!$('qc-' + prefix + '-inset-mode').querySelector('option[value="shift"]'); }
+  function insetKind(mode) { return /^shift/.test(mode) ? 'shift' : /center$/.test(mode) ? 'center' : 'edge'; }
+  function insetSplit(prefix) { var m = $('qc-' + prefix + '-inset-mode').value; return /^xy/.test(m) || m === 'shift'; }
   function insetToCenter(prefix) { return /center$/.test($('qc-' + prefix + '-inset-mode').value); }
   function readInset(prefix) {
     var x = num('qc-' + prefix + '-inset', 0), y = insetSplit(prefix) ? num('qc-' + prefix + '-inset-y', 0) : x;
+    if (insetShiftMode(prefix)) return { x: x, y: y, to: 'shift', both: !insetSplit(prefix) };
     if (insetToCenter(prefix)) return { x: x, y: y, to: 'center', both: !insetSplit(prefix) };
     return insetSplit(prefix) ? { x: x, y: y } : x;
   }
@@ -11736,12 +11793,14 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     if (!v || typeof v !== 'object') return displayToMm(v);
     var out = { x: displayToMm(v.x), y: displayToMm(v.y) };
     if (v.to === 'center') { out.to = 'center'; out.both = !!v.both; }
+    if (v.to === 'shift') { out.to = 'shift'; out.both = !!v.both; }
     return out;
   }
   function hydrateInset(prefix, v) {
     if (v == null) return;
     var split = typeof v === 'object' && !v.both, center = typeof v === 'object' && v.to === 'center';
-    $('qc-' + prefix + '-inset-mode').value = center ? (split ? 'xy-center' : 'center') : (split ? 'xy' : 'both');
+    var shift = typeof v === 'object' && v.to === 'shift' && insetHasShift(prefix);
+    $('qc-' + prefix + '-inset-mode').value = shift ? (split ? 'shift' : 'shift-both') : center ? (split ? 'xy-center' : 'center') : (split ? 'xy' : 'both');
     $('qc-' + prefix + '-inset-mode').setAttribute('data-was', $('qc-' + prefix + '-inset-mode').value);
     $('qc-' + prefix + '-inset').value = roundDisplay(mmToDisplay(typeof v === 'object' ? +v.x || 0 : v));
     if (split) $('qc-' + prefix + '-inset-y').value = roundDisplay(mmToDisplay(v.y));
@@ -11756,7 +11815,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     y.closest('.qc-inset-inputs').classList.toggle('qc-inset-split', split);
     updateInsetState(prefix);
   }
-  // The inset spelled out: "Offset from origin", a To edge | To center
+  // The inset spelled out: "Offset from origin to", an Edge | Center
   // switch, then X and Y with a lock that keeps them equal. They drive the
   // hidden mode menu, so the conversions above still run.
   function wireInsetUI() {
@@ -11767,8 +11826,10 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       field.classList.add('qc-inset-v2');
       var head = document.createElement('div');
       head.className = 'qc-inset-head';
-      head.innerHTML = '<span class="qc-inset-title">Offset from origin</span>' +
-        '<div class="qc-seg qc-seg--2 qc-inset-seg" role="radiogroup" aria-label="Offset to"><button type="button" role="radio" data-to="edge">To edge</button><button type="button" role="radio" data-to="center">To center</button></div>';
+      var hasShift = insetHasShift(prefix);
+      head.innerHTML = '<span class="qc-inset-title">Offset from origin to</span>' +
+        '<div class="qc-seg ' + (hasShift ? 'qc-seg--3' : 'qc-seg--2') + ' qc-inset-seg" role="radiogroup" aria-label="Offset to"><button type="button" role="radio" data-to="edge">Edge</button><button type="button" role="radio" data-to="center">Center</button>' +
+        (hasShift ? '<button type="button" role="radio" data-to="shift" title="Shift: the origin point lands at X, Y from X0 Y0 (+X right, +Y back), from any origin point, the center too">Shift</button>' : '') + '</div>';
       field.insertBefore(head, inputs);
       var wrap = function(input, axis) {
         // Not a label: the first control in it is now the - button.
@@ -11783,32 +11844,48 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       lock.type = 'button'; lock.className = 'qc-inset-lock';
       lock.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>';
       inputs.insertBefore(lock, wy);
-      var setMode = function(center, split) {
-        var v = (split ? 'xy' : '') + (center ? (split ? '-center' : 'center') : (split ? '' : 'both'));
+      var setMode = function(center, split, shift) {
+        var v = shift ? (split ? 'shift' : 'shift-both') : (split ? 'xy' : '') + (center ? (split ? '-center' : 'center') : (split ? '' : 'both'));
         if (sel.value === v) return;
         sel.value = v;
         sel.dispatchEvent(new Event('change', { bubbles: true }));
       };
       head.querySelectorAll('[data-to]').forEach(function(b) {
-        b.addEventListener('click', function() { setMode(b.getAttribute('data-to') === 'center', insetSplit(prefix)); });
-      });
-      lock.addEventListener('click', function() { setMode(insetToCenter(prefix), !insetSplit(prefix)); });
-      var sync = function() {
-        var split = insetSplit(prefix), center = insetToCenter(prefix), off = x.disabled;
-        head.querySelectorAll('[data-to]').forEach(function(b) {
-          var on = (b.getAttribute('data-to') === 'center') === center;
-          b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); b.disabled = off;
+        // The lock (X and Y equal or apart) stays as it is.
+        b.addEventListener('click', function() {
+          var to = b.getAttribute('data-to');
+          setMode(to === 'center', insetSplit(prefix), to === 'shift');
         });
-        lock.classList.toggle('on', !split); lock.disabled = off;
+      });
+      lock.addEventListener('click', function() { setMode(insetToCenter(prefix), !insetSplit(prefix), insetShiftMode(prefix)); });
+      var sync = function() {
+        var split = insetSplit(prefix), center = insetToCenter(prefix), shift = insetShiftMode(prefix), off = x.disabled;
+        // A center origin: only Shift means anything.
+        var o = $('qc-' + prefix + '-origin'), edgeOrigin = !o || /^(front|back|left|right)-/.test(o.value);
+        // At an edge's middle, Edge and Center only take the number across
+        // the edge: a Shift along it would be lost (the cut would move), so
+        // they wait until that's 0.
+        var ins = insetXY(prefix), ov = o ? o.value : '';
+        var along = shift && ((/^(front|back)-center$/.test(ov) && ins.x) || (/^(left|right)-center$/.test(ov) && ins.y));
+        head.querySelectorAll('[data-to]').forEach(function(b) {
+          var to = b.getAttribute('data-to');
+          var on = shift ? to === 'shift' : to === (center ? 'center' : 'edge');
+          b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
+          b.disabled = to === 'shift' ? false : !edgeOrigin || !!along;
+          b.title = to !== 'shift' && along ? 'Set Shift ' + (/center$/.test(ov) && /^(front|back)/.test(ov) ? 'X' : 'Y') + ' to 0 first: from the middle of an edge this only takes the number across it, so the cut would move.' : (to === 'shift' ? b.title : '');
+        });
+        lock.classList.toggle('on', !split); lock.disabled = off && !shift;
         lock.title = split ? 'X and Y apart: tap to keep them equal' : 'X and Y equal: tap to set them apart';
         lock.setAttribute('aria-pressed', split ? 'false' : 'true');
         y.readOnly = !split;
         if (!split) y.value = x.value;
-        field.classList.toggle('qc-inset-off', off);
+        field.classList.toggle('qc-inset-off', off && !hasShift);
       };
       sel.addEventListener('change', sync);
       x.addEventListener('input', sync);
       x.addEventListener('change', sync);
+      y.addEventListener('input', sync);
+      y.addEventListener('change', sync);
       var o = $('qc-' + prefix + '-origin');
       if (o) o.addEventListener('change', function() { setTimeout(sync, 0); });
       new MutationObserver(sync).observe(x, { attributes: true, attributeFilter: ['disabled'] });
@@ -11823,8 +11900,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         var mode = sel.value, was = sel.getAttribute('data-was') || 'both';
         sel.setAttribute('data-was', mode);
         // Splitting starts Y at the shared value; X / Y to X / Y keeps both.
-        updateInsetMode(prefix, !/^xy/.test(was));
-        if (/center$/.test(was) !== /center$/.test(mode)) convertInsetTo(prefix, was, mode);
+        updateInsetMode(prefix, !(/^xy/.test(was) || was === 'shift'));
+        if (insetKind(was) !== insetKind(mode)) convertInsetTo(prefix, was, mode);
         $('qc-' + prefix + '-inset').dispatchEvent(new Event('input', { bubbles: true }));
       });
       $('qc-' + prefix + '-inset-y').addEventListener('input', function() {
@@ -11840,8 +11917,12 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // Unequal X and Y split the box.
   function convertInsetTo(prefix, was, mode) {
     var o = $('qc-' + prefix + '-origin').value;
-    if (!/^(front|back|left|right)-/.test(o)) return;
     var sel = $('qc-' + prefix + '-inset-mode'), x = $('qc-' + prefix + '-inset'), y = $('qc-' + prefix + '-inset-y');
+    if (!/^(front|back|left|right)-/.test(o)) {
+      // An Inset did nothing at a center origin: Shift starts at 0, 0.
+      if (insetKind(mode) === 'shift' && insetKind(was) !== 'shift') { x.value = y.value = '0'; sel._insetBack = null; }
+      return;
+    }
     var read = PATTERN_PREVIEW_TABS[PATTERN_TAB_OF[prefix]], gen = makeQuickCutGenerator(state.isImperial);
     // Exact from shapeOriginOffset; Drill and a Slot Grid (whose box it
     // doesn't know) from the program's first plunge.
@@ -11856,7 +11937,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var keep = { x: x.value, y: y.value };
     // The numbers as they stood, one or two boxes, for the way back.
     var pair = function(split) { return split ? [x.value, y.value] : [x.value, x.value]; };
-    var shown = pair(/^xy/.test(was));
+    var wasSplit = /^xy/.test(was) || was === 'shift';
+    var shown = pair(wasSplit);
     var back = sel._insetBack;
     sel._insetBack = null;
     var now, bare;
@@ -11873,23 +11955,25 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     // inset is that much more.
     var nx = /left/.test(o) ? now.x - bare.x : /right/.test(o) ? bare.x - now.x : null;
     var ny = /^front/.test(o) ? now.y - bare.y : /^back/.test(o) ? bare.y - now.y : null;
+    // Shift: where the point is from X0 Y0, on both axes.
+    if (insetKind(mode) === 'shift') { nx = now.x - bare.x; ny = now.y - bare.y; }
     // Untouched since the last switch, which came from this kind of inset:
     // back to the exact numbers typed then, not the rounded ones shown, as
     // long as they still work out (a new bit or size changes them).
     var step = 2 * (state.isImperial ? 1e-4 : 1e-3) + 1e-9;
-    if (back && back.origin === o && /center$/.test(back.was) === /center$/.test(mode) && back.shown[0] === shown[0] && back.shown[1] === shown[1]) {
+    if (back && back.origin === o && insetKind(back.was) === insetKind(mode) && back.shown[0] === shown[0] && back.shown[1] === shown[1]) {
       if (nx != null && Math.abs(nx - Number(back.values[0])) <= step) nx = Number(back.values[0]);
       if (ny != null && Math.abs(ny - Number(back.values[1])) <= step) ny = Number(back.values[1]);
     }
     var ix = nx == null ? num(x.id, 0) : nx, iy = ny == null ? (insetSplit(prefix) ? num(y.id, 0) : num(x.id, 0)) : ny;
     if (!insetSplit(prefix) && nx != null && ny != null && Math.abs(nx - ny) > 1e-6) {
-      sel.value = /center$/.test(mode) ? 'xy-center' : 'xy';
+      sel.value = insetKind(mode) === 'shift' ? 'shift' : /center$/.test(mode) ? 'xy-center' : 'xy';
       sel.setAttribute('data-was', sel.value);
       updateInsetMode(prefix);
     }
     if (insetSplit(prefix)) { x.value = roundDisplay(ix); y.value = roundDisplay(iy); }
     else x.value = roundDisplay(nx != null ? ix : iy);
-    sel._insetBack = { origin: o, was: was, values: /^xy/.test(was) ? [keep.x, keep.y] : [keep.x, keep.x], shown: pair(insetSplit(prefix)) };
+    sel._insetBack = { origin: o, was: was, values: wasSplit ? [keep.x, keep.y] : [keep.x, keep.x], shown: pair(insetSplit(prefix)) };
   }
   // With Spoilboard Toolbox installed and on, the stock thickness it keeps
   // (its Stock T, saved in its own units): a Stock button by each cut's
@@ -13074,10 +13158,16 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     updateOriginSay('qc-' + prefix + '-origin');
     var el = $('qc-' + prefix + '-inset'), o = $('qc-' + prefix + '-origin');
     if (!el || !o) return;
-    var on = /^(front|back|left|right)-/.test(o.value);
-    el.disabled = $('qc-' + prefix + '-inset-y').disabled = $('qc-' + prefix + '-inset-mode').disabled = !on;
+    var edge = /^(front|back|left|right)-/.test(o.value), shift = insetShiftMode(prefix);
+    var on = edge || shift;
+    el.disabled = $('qc-' + prefix + '-inset-y').disabled = !on;
+    $('qc-' + prefix + '-inset-mode').disabled = !edge && !insetHasShift(prefix);
     var what = insetToCenter(prefix) ? 'the copies\u2019 centers' : 'the cut';
-    el.title = !on ? 'Only for a corner or edge origin.'
+    var yEl = $('qc-' + prefix + '-inset-y');
+    if (!yEl.hasAttribute('data-title')) yEl.setAttribute('data-title', yEl.title);
+    yEl.title = shift ? 'Shift Y: the origin point is this far from X0 Y0 along Y; positive is to the back.' : yEl.getAttribute('data-title');
+    el.title = shift ? 'Shift X: the origin point is this far from X0 Y0 along X; positive is to the right.'
+      : !on ? (insetHasShift(prefix) ? 'Only for a corner or edge origin; Shift works from the center too.' : 'Only for a corner or edge origin.')
       : insetSplit(prefix) ? 'Inset along X: from a left or right origin point to ' + what + '. Negative moves ' + (insetToCenter(prefix) ? 'them' : 'it') + ' out past it.'
       : 'Keeps ' + what + ' this far in from the origin point; negative moves ' + (insetToCenter(prefix) ? 'them' : 'it') + ' out past the origin.';
   }
@@ -13086,6 +13176,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // shape's units, so X0 Y0 stays inside the drawing.
   function insetPad(prefix) {
     var el = $('qc-' + prefix + '-inset'), ins = insetXY(prefix);
+    if (el && !el.disabled && insetShiftMode(prefix)) return Math.max(Math.abs(ins.x), Math.abs(ins.y)) || 0;
     return el && !el.disabled ? Math.max(0, ins.x, ins.y) : 0;
   }
 
@@ -17038,7 +17129,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // see those tooltips otherwise. Shared topics follow.
   // Keep HELP_TOPICS in step with the README when a feature changes.
   var help = { returnTo: null };
-  var HELP_SHAPE_ORIGIN = 'The <strong>Origin</strong> dots pick which point of the shape is X0 Y0: a corner, an edge midpoint, or the center. With a pattern on, it is that point of the box around <em>all</em> the copies. Tapping a point on the shape preview instead picks that point of the shape drawn there (the first copy). <strong>Inset</strong> keeps the cut that far in from a corner or edge origin, e.g. a juice groove 10 mm in from the corner of a board, without moving the work offset; a negative Inset moves it out past the origin instead. The preview shows it as a short dashed dimension from the X0&nbsp;Y0 crosshair. Its label is a menu. <strong>Edge Inset</strong> is to the edge of the cut; <strong>Center Inset</strong> is to the copies&rsquo; centers instead, e.g. the first of a row of holes 10&nbsp;mm in from the corner, whatever the bit (Drill starts there). An arc slot&rsquo;s center is its arc&rsquo;s center, so Center Inset suits holes and shapes centered on themselves best. The <strong>XY</strong> choices split it into two boxes, X from a left or right origin point and Y from a front or back one. Changing it converts the numbers so nothing moves.';
+  var HELP_SHAPE_ORIGIN = 'The <strong>Origin</strong> dots pick which point of the shape is X0 Y0: a corner, an edge midpoint, or the center. With a pattern on, it is that point of the box around <em>all</em> the copies. Tapping a point on the shape preview instead picks that point of the shape drawn there (the first copy). <strong>Inset</strong> keeps the cut that far in from a corner or edge origin, e.g. a juice groove 10 mm in from the corner of a board, without moving the work offset; a negative Inset moves it out past the origin instead. The preview shows it as a short dashed dimension from the X0&nbsp;Y0 crosshair. Its label is a menu. <strong>Edge Inset</strong> is to the edge of the cut; <strong>Center Inset</strong> is to the copies&rsquo; centers instead, e.g. the first of a row of holes 10&nbsp;mm in from the corner, whatever the bit (Drill starts there). An arc slot&rsquo;s center is its arc&rsquo;s center, so Center Inset suits holes and shapes centered on themselves best. The <strong>XY</strong> choices split it into two boxes, X from a left or right origin point and Y from a front or back one. Changing it converts the numbers so nothing moves. On Circle, <strong>Shift</strong> puts the origin point at X, Y from X0&nbsp;Y0 instead (+X right, +Y back), from any dot, the center too: center with Shift X&nbsp;30, Y&nbsp;10 cuts the circle centered at X30&nbsp;Y10.';
   // Diagrams, the same as the README's docs/images/chamfer.svg and ramp.svg.
   var HELP_FIG_CHAMFER = '<figure class="qc-help-fig"><svg viewBox="0 0 800 300" role="img" aria-label="Chamfer cross-section: a V-bit cuts the top edge of a hole already cut. Its tip goes below the chamfer, into the hole."> <defs> <marker id="qcf-a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 9 5 0 9Z" class="mk"/></marker> </defs> <path class="stock" d="M30 90H250L310 150V240H640V280H30Z"/> <path class="chamfer" d="M250 90H310V150Z"/> <line class="z0" x1="30" y1="90" x2="640" y2="90"/> <text class="acc" x="636" y="82" text-anchor="end">Z0 = top of stock</text> <text class="sub" x="70" y="200">the part</text> <text class="sub" x="440" y="228">the hole you already cut</text> <rect class="bit" x="305" y="6" width="70" height="44" rx="3"/> <path class="bit" d="M210 50H470L340 180Z"/> <line class="dim" x1="250" y1="90" x2="250" y2="64"/> <line class="dim" x1="310" y1="90" x2="310" y2="64"/> <line class="dim" x1="252" y1="70" x2="308" y2="70" marker-start="url(#qcf-a)" marker-end="url(#qcf-a)"/> <text class="txt" x="196" y="75" text-anchor="end">Chamfer Width</text> <line class="dim" x1="200" y1="70" x2="250" y2="70" stroke-dasharray="3 3"/> <line class="dim" x1="310" y1="150" x2="372" y2="150" stroke-dasharray="3 3"/> <line class="dim" x1="340" y1="180" x2="372" y2="180" stroke-dasharray="3 3"/> <line class="dim" x1="366" y1="152" x2="366" y2="178" marker-start="url(#qcf-a)" marker-end="url(#qcf-a)"/> <text class="txt" x="378" y="162">tip below the chamfer</text> <text class="sub" x="378" y="179">up to 1 mm, so the V&#8217;s side cuts</text> <path class="dim" d="M318 158A31 31 0 0 0 362 158"/> <text class="sub" x="340" y="146" text-anchor="middle">90&#176;</text> <text class="txt" x="190" y="134" text-anchor="end">Included Angle</text> <text class="sub" x="190" y="151" text-anchor="end">the whole V</text> <line class="dim" x1="196" y1="140" x2="318" y2="150" stroke-dasharray="3 3"/> <line class="dim" x1="640" y1="240" x2="668" y2="240" stroke-dasharray="3 3"/> <line class="dim" x1="662" y1="92" x2="662" y2="238" marker-start="url(#qcf-a)" marker-end="url(#qcf-a)"/> <text class="txt" x="674" y="160">Existing Depth</text> <text class="sub" x="674" y="177">blank = right</text> <text class="sub" x="674" y="194">through</text> </svg></figure>';
   var HELP_FIG_RAMP = '<figure class="qc-help-fig"><svg viewBox="0 0 640 230" role="img" aria-label="Side view: a plunge goes straight down into uncut wood; QuickCut&#8217;s ramp goes down along the path at 5 degrees or less, then back to where it began."> <defs> <marker id="qcf-b" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="badt" d="M0 0 10 5 0 10Z"/></marker> <marker id="qcf-g" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="goodt" d="M0 0 10 5 0 10Z"/></marker> </defs> <text class="txt" x="20" y="28">Plunge</text> <rect class="stock" x="20" y="70" width="280" height="110"/> <rect class="cut" x="20" y="70" width="280" height="22"/> <path class="bad" d="M80 40V112" marker-end="url(#qcf-b)"/> <path class="bad" d="M110 100 130 120M130 100 110 120"/> <text class="sub" x="20" y="204">straight down into uncut wood:</text> <text class="sub" x="20" y="221">hard on the bit and the spindle</text> <text class="txt" x="340" y="28">Ramp (QuickCut)</text> <rect class="stock" x="340" y="70" width="280" height="110"/> <rect class="cut" x="340" y="70" width="280" height="22"/> <path class="good" d="M370 92 580 114" marker-end="url(#qcf-g)"/> <path class="good" d="M580 114H378" marker-end="url(#qcf-g)"/> <text class="sub" x="586" y="60" text-anchor="end">angle drawn steeper than it is</text> <text class="sub" x="340" y="204">down along the pass&#8217;s own path at 5&#176; or</text> <text class="sub" x="340" y="221">less, then back to where it began</text> </svg></figure>';
@@ -18052,7 +18143,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       return {
         shift: computePatternAnchorShift(origin, positions, circleShapeBbox({ diameter: bitDiameter || 0 }), inset),
         index: -1,
-        label: origin + note + insetNote(origin, inset)
+        // Drill places its holes without Shift: no "shifted" note for one it doesn't apply.
+        label: origin + note + insetNote(origin, insetShift(inset) ? null : inset)
       };
     }
 
@@ -18124,14 +18216,23 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       return inset && typeof inset === 'object' ? { x: +inset.x || 0, y: +inset.y || 0 } : { x: inset || 0, y: inset || 0 };
     }
     function insetApplies(origin, inset) {
-      if (!/^(front|back|left|right)-/.test(origin || '')) return false;
+      if (insetShift(inset) || !/^(front|back|left|right)-/.test(origin || '')) return false;
       var i = insetXY(inset);
       return !!((/left|right/.test(origin) && i.x) || (/^(front|back)/.test(origin) && i.y));
     }
 
     // ", inset 10mm" (or ", inset X 10mm, Y 5mm") for the header's Origin
     // line, when it applies.
+    // Shift (to: 'shift'): the origin point lands at X, Y from X0 Y0 (+X right,
+    // +Y back), from any origin point; null when it isn't one, or is 0, 0.
+    function insetShift(inset) {
+      if (!inset || typeof inset !== 'object' || inset.to !== 'shift') return null;
+      var x = +inset.x || 0, y = +inset.y || 0;
+      return x || y ? { x: x, y: y } : null;
+    }
     function insetNote(origin, inset) {
+      var sh = insetShift(inset);
+      if (sh) { var su = isImperial ? 'inch' : 'mm'; return ', shifted X ' + sh.x + su + ' Y ' + sh.y + su; }
       var toCenter = !!(inset && inset.to === 'center') && /^(front|back|left|right)-/.test(origin || '');
       if (!insetApplies(origin, inset)) return toCenter ? ', to the copies\' centers' : '';
       var u = isImperial ? 'inch' : 'mm', end = toCenter ? ' to centers' : '';
@@ -18761,6 +18862,12 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     // box, as before. A corner the shape no longer has falls back to
     // center.
     function resolveShapeOrigin(params, positions, bbox, corners) {
+      var placed = resolveShapeOriginPoint(params, positions, bbox, corners), sh = insetShift(params.inset);
+      // The header names the shift (the shape center and a corner have no note of their own).
+      return sh ? { shift: { x: placed.shift.x + sh.x, y: placed.shift.y + sh.y },
+               label: /shifted/.test(placed.label) ? placed.label : placed.label + insetNote(params.origin, params.inset) } : placed;
+    }
+    function resolveShapeOriginPoint(params, positions, bbox, corners) {
       var origin = params.origin || 'center';
       var p0 = positions[0];
       if (origin === 'shape-center') return { shift: { x: -p0.x, y: -p0.y }, label: 'shape center' };
