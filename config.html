@@ -11636,11 +11636,17 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         var split = insetSplit(prefix), center = insetToCenter(prefix), shift = insetShiftMode(prefix), off = x.disabled;
         // A center origin: only Shift means anything.
         var o = $('qc-' + prefix + '-origin'), edgeOrigin = !o || /^(front|back|left|right)-/.test(o.value);
+        // At an edge's middle, Edge and Center only take the number across
+        // the edge: a Shift along it would be lost (the cut would move), so
+        // they wait until that's 0.
+        var ins = insetXY(prefix), ov = o ? o.value : '';
+        var along = shift && ((/^(front|back)-center$/.test(ov) && ins.x) || (/^(left|right)-center$/.test(ov) && ins.y));
         head.querySelectorAll('[data-to]').forEach(function(b) {
           var to = b.getAttribute('data-to');
           var on = shift ? to === 'shift' : to === (center ? 'center' : 'edge');
           b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
-          b.disabled = to === 'shift' ? false : !edgeOrigin;
+          b.disabled = to === 'shift' ? false : !edgeOrigin || !!along;
+          b.title = to !== 'shift' && along ? 'Set Shift ' + (/center$/.test(ov) && /^(front|back)/.test(ov) ? 'X' : 'Y') + ' to 0 first: from the middle of an edge this only takes the number across it, so the cut would move.' : (to === 'shift' ? b.title : '');
         });
         lock.classList.toggle('on', !split); lock.disabled = off && !shift;
         lock.title = split ? 'X and Y apart: tap to keep them equal' : 'X and Y equal: tap to set them apart';
@@ -11652,6 +11658,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       sel.addEventListener('change', sync);
       x.addEventListener('input', sync);
       x.addEventListener('change', sync);
+      y.addEventListener('input', sync);
+      y.addEventListener('change', sync);
       var o = $('qc-' + prefix + '-origin');
       if (o) o.addEventListener('change', function() { setTimeout(sync, 0); });
       new MutationObserver(sync).observe(x, { attributes: true, attributeFilter: ['disabled'] });
@@ -11703,7 +11711,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var keep = { x: x.value, y: y.value };
     // The numbers as they stood, one or two boxes, for the way back.
     var pair = function(split) { return split ? [x.value, y.value] : [x.value, x.value]; };
-    var shown = pair(/^xy/.test(was));
+    var wasSplit = /^xy/.test(was) || was === 'shift';
+    var shown = pair(wasSplit);
     var back = sel._insetBack;
     sel._insetBack = null;
     var now, bare;
@@ -11738,7 +11747,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     }
     if (insetSplit(prefix)) { x.value = roundDisplay(ix); y.value = roundDisplay(iy); }
     else x.value = roundDisplay(nx != null ? ix : iy);
-    sel._insetBack = { origin: o, was: was, values: /^xy/.test(was) ? [keep.x, keep.y] : [keep.x, keep.x], shown: pair(insetSplit(prefix)) };
+    sel._insetBack = { origin: o, was: was, values: wasSplit ? [keep.x, keep.y] : [keep.x, keep.x], shown: pair(insetSplit(prefix)) };
   }
   // With Spoilboard Toolbox installed and on, the stock thickness it keeps
   // (its Stock T, saved in its own units): a Stock button by each cut's
@@ -17538,7 +17547,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       return {
         shift: computePatternAnchorShift(origin, positions, circleShapeBbox({ diameter: bitDiameter || 0 }), inset),
         index: -1,
-        label: origin + note + insetNote(origin, inset)
+        // Drill places its holes without Shift: no "shifted" note for one it doesn't apply.
+        label: origin + note + insetNote(origin, insetShift(inset) ? null : inset)
       };
     }
 
