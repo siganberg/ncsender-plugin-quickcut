@@ -24,9 +24,11 @@ test('Low Power holds and steps them; Smooth lets them run; Auto times the frame
   assert.match(body, /svg\.setCurrentTime\(/);
   assert.match(body, /setInterval\(tick, 1000 \/ fps\)/);
   assert.match(body, /free = !idle && fps >= 60/);
+  assert.match(body, /seen = new WeakMap\(\);\n/, 'offsets taken again on every restart');
+  assert.match(body, /clearTimeout\(retry\)/, 'one Auto retry at a time');
   assert.match(body, /if \(free\) svg\.unpauseAnimations\(\)/);
   assert.match(body, /autoPick = median > AUTO_SLOW_FRAME_MS \|\| board \? 'low' : 'smooth'/);
-  assert.match(html, /var AUTO_SLOW_FRAME_MS = 20;/);
+  assert.match(html, /var AUTO_SLOW_FRAME_MS = 24;/);
 });
 
 test('the choice is saved and read back', () => {

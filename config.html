@@ -4792,11 +4792,11 @@
   // second: each frame lays out and paints the whole dialog, whatever moves
   // (~65% less work; the textures cost nothing). Still: no frames at all.
   // Auto (the default): Smooth, unless the computer can't keep up with it
-  // (frames further apart than 20 ms while the previews move) or is a small
+  // (frames further apart than 24 ms while the previews move) or is a small
   // ARM board such as a Raspberry Pi: then Low Power, for the session. A
   // page can't read the CPU or GPU load, and a Pi does keep up, busy.
   var MOTION_FPS = { smooth: 60, low: 15, still: 0 };
-  var AUTO_SLOW_FRAME_MS = 20;
+  var AUTO_SLOW_FRAME_MS = 24; // above a 50 Hz screen's 20 ms, so it doesn't flip there
   var previewMotion = 'auto', autoPick = null;
   var motionRestart = null;
   function motionMode() { return previewMotion === 'auto' ? autoPick || 'smooth' : previewMotion; }
@@ -4852,7 +4852,9 @@
         svg.setCurrentTime(s.base + clock - s.at);
       });
       // CSS animations (a spinning bit): held by qc-anim-paused, moved on here.
+      // Transitions (hover fades) run on their own.
       if (dt && ROOT.getAnimations) ROOT.getAnimations({ subtree: true }).forEach(function(a) {
+        if (typeof CSSAnimation === 'function' && !(a instanceof CSSAnimation)) return;
         if (a.currentTime != null) a.currentTime += dt * 1000;
       });
     }
@@ -4860,6 +4862,9 @@
       clearInterval(ticker);
       ticker = null;
       last = null;
+      // Each SVG is measured again from where it is now: in Smooth it ran on
+      // its own, so an old offset would step it back.
+      seen = new WeakMap();
       var fps = MOTION_FPS[motionMode()], free = !idle && fps >= 60 && rootAlive();
       // Smooth: the animations run on their own, at the screen's rate.
       ROOT.classList.toggle('qc-anim-paused', !free);
@@ -4875,13 +4880,20 @@
     // Auto: time the frames for a moment while a preview moves (after the
     // first 0.8 s, which opening the tab takes). A key or a touch meanwhile
     // makes frames slow for another reason: try again a little later.
-    var sampling = false;
+    var sampling = false, retry = null;
+    // One retry at a time, however many restarts ask for one.
+    function retryAuto(ms) {
+      clearTimeout(retry);
+      retry = setTimeout(function() { retry = null; if (rootAlive() && !autoPick) restartIfAuto(); }, ms);
+    }
     function sampleFrames() {
       if (sampling) return;
+      // Reduced motion: the previews don't move, so nothing to time.
+      if (CUT_REDUCED) { autoPick = smallArmBoard() ? 'low' : 'smooth'; return; }
       var moving = Array.prototype.some.call(ROOT.querySelectorAll('svg'), function(svg) {
         return svg.querySelector(ANIMS) && svg.getBoundingClientRect().width > 0;
       });
-      if (!moving) { setTimeout(function() { if (rootAlive() && !autoPick) restartIfAuto(); }, 2000); return; }
+      if (!moving) { retryAuto(2000); return; }
       sampling = true;
       var gaps = [], prev = null, start = performance.now(), poked = false;
       var poke = function() { poked = true; };
@@ -4891,7 +4903,7 @@
         sampling = false;
         document.removeEventListener('keydown', poke, true);
         document.removeEventListener('pointerdown', poke, true);
-        if (again) setTimeout(function() { if (rootAlive() && !autoPick) restartIfAuto(); }, 3000);
+        if (again) retryAuto(3000);
       }
       function frame(now) {
         if (!rootAlive() || previewMotion !== 'auto' || autoPick || idle) return stop(false);
