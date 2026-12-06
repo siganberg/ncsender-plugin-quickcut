@@ -14411,7 +14411,9 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       origin: gen.shapeOriginOffset('polygon', params),
       // Its Diameter (through the points) and Inner Diameter, one under the
       // other.
-      dims: function(c) { return circleDim(c, D / 2, box.y0, roundDisplay(D), false, 'qc-poly-diameter') + circleDim(c, d / 2, box.y1, roundDisplay(d), true, 'qc-poly-inner'); },
+      // A tap goes to the field only when it holds this length (Inner
+      // Ratio and Classic Star are percents).
+      dims: function(c) { return circleDim(c, D / 2, box.y0, roundDisplay(D), false, 'qc-poly-star-dia') + circleDim(c, d / 2, box.y1, roundDisplay(d), true, $('qc-poly-inner-mode').value === 'diameter' ? 'qc-poly-inner' : null); },
       tabs: function(c) {
         var r = Math.max(0, num('qc-bit', 0)) / 2;
         return tabsAlong(c, gen.starOutline(params, cutType === 'outer' ? r : -r), cutType);
@@ -14567,7 +14569,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         var Tw = c.Tw, L = c.L, s = c.s, k = r + c.o, out = '';
         if (Ls > 0) {
           var at = function(p, d) { return L(Tw, p.x + nx * d, p.y + ny * d); };
-          out += c.ext(at(H, r + 1 / s), at(H, k + 1.5 / s)) + c.ext(at(E, rs + 1 / s), at(E, k + 1.5 / s)) + c.dimSvg(at(H, k), at(E, k), roundDisplay(Ls), 'qc-key-length');
+          out += c.ext(at(H, r + 1 / s), at(H, k + 1.5 / s)) + c.ext(at(E, rs + 1 / s), at(E, k + 1.5 / s)) + c.dimSvg(at(H, k), at(E, k), roundDisplay(Ls), $('qc-key-length-mode').value === 'length' ? 'qc-key-length' : null);
         }
         var q = L(Tw, H.x - ux * (r + 5 / s), H.y - uy * (r + 5 / s));
         return out + '<text class="qc-shp-dimtext" x="' + c.F(q.x) + '" y="' + c.F(q.y) + '" text-anchor="middle" dominant-baseline="central">⌀' + roundDisplay(D) + ' ' + c.u + '</text>';
@@ -15568,20 +15570,18 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // snapMiterAngle (half degrees and miter stops).
   // A big top view's drag: with a pattern on, from a copy other than the
   // first it turns the pattern (Circular: its Start Angle), else the shape
-  // (shapeInput: an id or a function; none on Circle and Drill, whose
-  // drags only turn the pattern).
+  // (shapeInput: an id or a function; none on Circle and Drill, where
+  // other drags turn nothing).
   function bigTurnInput(prefix, shapeInput) {
     return function(pt) {
       var shape = typeof shapeInput === 'function' ? shapeInput() : shapeInput ? $(shapeInput) : null;
       var en = $('qc-' + prefix + '-pattern-enable');
       if (!en || !en.checked) return shape;
-      if (shape) {
-        var svg = $('qc-' + prefix + '-preview'), on = false;
-        if (pt && svg) svg.querySelectorAll('[data-copy]').forEach(function(e) {
-          if (+e.getAttribute('data-copy') > 0 && e.isPointInFill && e.isPointInFill(pt)) on = true;
-        });
-        if (!on) return shape;
-      }
+      var svg = $('qc-' + prefix + '-preview'), on = false;
+      if (pt && svg) svg.querySelectorAll('[data-copy]').forEach(function(e) {
+        if (+e.getAttribute('data-copy') > 0 && e.isPointInFill && e.isPointInFill(pt)) on = true;
+      });
+      if (!on) return shape;
       var circular = /^circular/.test($('qc-' + prefix + '-pattern-style').value);
       return $('qc-' + prefix + '-pattern-' + (circular ? 'start-angle' : 'angle'));
     };
@@ -15788,6 +15788,10 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     if (positions.length > DRILL_PREVIEW_MAX) {
       drillPreviewMap = null;
       svg.classList.remove('qc-preview-pickable');
+      // No lanes or pills here; the usual box.
+      setDims(svg, null);
+      svg.qcPillSel = null;
+      svg.setAttribute('viewBox', '-50 -50 100 100');
       svg.innerHTML =
         '<text class="qc-shape-dim-label" x="0" y="-4" text-anchor="middle">' + positions.length + ' holes</text>' +
         '<text class="qc-shape-dim-label" x="0" y="8" text-anchor="middle">too many to show</text>';
@@ -15807,7 +15811,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
     var r = Math.max(0.8, D * scale / 2);
     var holes = positions.map(function(p, i) {
-      return '<circle class="qc-shape-fill' + (i === picked.index ? ' qc-hole-picked' : '') +
+      return '<circle data-copy="' + i + '" class="qc-shape-fill' + (i === picked.index ? ' qc-hole-picked' : '') +
              '" cx="' + ((p.x - cx) * scale).toFixed(2) +
              '" cy="' + (-(p.y - cy) * scale).toFixed(2) + '" r="' + r.toFixed(2) + '"/>';
     }).join('');
