@@ -15896,6 +15896,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
 
   function updatePolygonPreview() {
     selectSeg('qc-poly-cut-type', [['outer', 'Outside'], ['inner', 'Inside'], ['clearing', 'Pocket']]);
+    selectSeg('qc-poly-corner-relief', [['none', 'None'], ['dogbone', 'Dog-bone'], ['tbone', 'T-bone']]);
     syncSelectSegs();
     schedulePatternPreview();
     updateInsetState('poly');
