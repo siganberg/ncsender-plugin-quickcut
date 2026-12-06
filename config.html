@@ -474,9 +474,9 @@
   .qc-save-toggle.qc-help-switches:has(.qc-motion) { display: grid; grid-template-columns: auto auto; column-gap: 20px; row-gap: 8px; align-items: center; justify-items: end; }
   .qc-help-switches > label { grid-column: 2; }
   .qc-motion { grid-column: 1; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-  .qc-motion .qc-seg { width: 290px; }
+  .qc-motion .qc-seg { width: 360px; }
   .qc-motion .qc-seg button { min-height: 30px; }
-  .qc-panel-header:has(.qc-motion) .qc-panel-title-row { padding-right: 550px; }
+  .qc-panel-header:has(.qc-motion) .qc-panel-title-row { padding-right: 620px; }
   /* Save to File Manager sits top-right of whichever shape's header is showing;
      the title row leaves room for it rather than running underneath. */
   .qc-panel-header { position: relative; }
@@ -4125,10 +4125,11 @@
               <span class="qc-switch-track"></span>
             </span>
           </label>
-          <div class="qc-switch-label qc-motion" title="How the shape previews move. Smooth: 30 frames a second. Low Power: 15, for a slow computer such as a Raspberry Pi (about a third of the work). Still: no movement at all. Each moving frame redraws the whole window, so fewer frames leave more for typing and for ncSender.">
+          <div class="qc-switch-label qc-motion" title="How the shape previews move. Auto: Smooth, or Low Power on a Raspberry Pi or another computer that can&rsquo;t keep up (it times the frames once the previews move). Smooth: as fast as the screen. Low Power: 15 frames a second, for a slow computer such as a Raspberry Pi (about a third of the work). Still: no movement at all. Each moving frame redraws the whole window, so fewer frames leave more for typing and for ncSender.">
             <span>Preview Motion</span>
-            <div class="qc-seg qc-seg--3" id="qc-motion-seg" role="radiogroup" aria-label="Preview Motion">
-              <button type="button" role="radio" data-v="smooth" aria-checked="true" class="on">Smooth</button>
+            <div class="qc-seg qc-seg--4" id="qc-motion-seg" role="radiogroup" aria-label="Preview Motion">
+              <button type="button" role="radio" data-v="auto" aria-checked="true" class="on">Auto</button>
+              <button type="button" role="radio" data-v="smooth" aria-checked="false">Smooth</button>
               <button type="button" role="radio" data-v="low" aria-checked="false">Low Power</button>
               <button type="button" role="radio" data-v="still" aria-checked="false">Still</button>
             </div>
@@ -4786,15 +4787,21 @@
   // at the next one: nobody watches them that long, and on a Pi they keep
   // a core about 7% busy (1% held).
   var IDLE_PAUSE_MS = 10 * 60 * 1000;
-  // Preview Motion (Help): the animations are held still and moved on by a
-  // clock here, 30 or 15 times a second, not at the screen's 60: each frame
-  // lays out and paints the whole dialog, whatever moves (~40% less work at
-  // 30, ~65% at 15; the textures cost nothing). Still: no frames at all.
-  var MOTION_FPS = { smooth: 30, low: 15, still: 0 };
-  var previewMotion = 'smooth';
+  // Preview Motion (Help). Smooth: the screen's own rate (60). Low Power:
+  // the animations are held and moved on by a clock here 15 times a
+  // second: each frame lays out and paints the whole dialog, whatever moves
+  // (~65% less work; the textures cost nothing). Still: no frames at all.
+  // Auto (the default): Smooth, unless the computer can't keep up with it
+  // (frames further apart than 20 ms while the previews move) or is a small
+  // ARM board such as a Raspberry Pi: then Low Power, for the session. A
+  // page can't read the CPU or GPU load, and a Pi does keep up, busy.
+  var MOTION_FPS = { smooth: 60, low: 15, still: 0 };
+  var AUTO_SLOW_FRAME_MS = 20;
+  var previewMotion = 'auto', autoPick = null;
   var motionRestart = null;
+  function motionMode() { return previewMotion === 'auto' ? autoPick || 'smooth' : previewMotion; }
   function setPreviewMotion(mode, save) {
-    if (!(mode in MOTION_FPS)) mode = 'smooth';
+    if (mode !== 'auto' && !(mode in MOTION_FPS)) mode = 'auto';
     previewMotion = mode;
     ROOT.querySelectorAll('#qc-motion-seg button').forEach(function(b) {
       var on = b.getAttribute('data-v') === mode;
@@ -4803,6 +4810,18 @@
     });
     if (save) persistSettings({ common: { previewMotion: mode } });
     if (motionRestart) motionRestart();
+  }
+  // A board like a Raspberry Pi (Linux on ARM, 4 cores or fewer): it keeps
+  // up with the frames, but only by keeping a core or two busy.
+  function smallArmBoard() {
+    var ua = navigator.userAgent || '';
+    return /Linux/.test(ua) && !/Android/.test(ua) && /\b(aarch64|arm64|armv7l|armv8l)\b/i.test(ua) &&
+      (navigator.hardwareConcurrency || 4) <= 4;
+  }
+  function showAutoPick(ms, board) {
+    var b = ROOT.querySelector('#qc-motion-seg [data-v="auto"]');
+    if (b) b.title = 'Auto picked ' + (autoPick === 'low' ? 'Low Power' : 'Smooth') + ' on this computer: ' +
+      (board ? 'a small ARM board such as a Raspberry Pi' : 'a frame every ' + Math.round(ms) + ' ms while the previews moved') + '.';
   }
   function wireIdlePause() {
     var timer = null, idle = false, events = ['pointerdown', 'keydown', 'wheel'];
@@ -4831,14 +4850,55 @@
       clearInterval(ticker);
       ticker = null;
       last = null;
-      ROOT.classList.add('qc-anim-paused');
-      ROOT.querySelectorAll('svg').forEach(function(svg) { if (svg.pauseAnimations) svg.pauseAnimations(); });
-      var fps = MOTION_FPS[previewMotion];
-      if (idle || !fps || !rootAlive()) return;
+      var fps = MOTION_FPS[motionMode()], free = !idle && fps >= 60 && rootAlive();
+      // Smooth: the animations run on their own, at the screen's rate.
+      ROOT.classList.toggle('qc-anim-paused', !free);
+      ROOT.querySelectorAll('svg').forEach(function(svg) {
+        if (svg.pauseAnimations) { if (free) svg.unpauseAnimations(); else svg.pauseAnimations(); }
+      });
+      if (!idle && previewMotion === 'auto' && !autoPick && rootAlive()) sampleFrames();
+      if (free || idle || !fps || !rootAlive()) return;
       tick();
       ticker = setInterval(tick, 1000 / fps);
     }
     motionRestart = restart;
+    // Auto: time the frames for a moment while a preview moves (after the
+    // first 0.8 s, which opening the tab takes). A key or a touch meanwhile
+    // makes frames slow for another reason: try again a little later.
+    var sampling = false;
+    function sampleFrames() {
+      if (sampling) return;
+      var moving = Array.prototype.some.call(ROOT.querySelectorAll('svg'), function(svg) {
+        return svg.querySelector(ANIMS) && svg.getBoundingClientRect().width > 0;
+      });
+      if (!moving) { setTimeout(function() { if (rootAlive() && !autoPick) restartIfAuto(); }, 2000); return; }
+      sampling = true;
+      var gaps = [], prev = null, start = performance.now(), poked = false;
+      var poke = function() { poked = true; };
+      document.addEventListener('keydown', poke, true);
+      document.addEventListener('pointerdown', poke, true);
+      function stop(again) {
+        sampling = false;
+        document.removeEventListener('keydown', poke, true);
+        document.removeEventListener('pointerdown', poke, true);
+        if (again) setTimeout(function() { if (rootAlive() && !autoPick) restartIfAuto(); }, 3000);
+      }
+      function frame(now) {
+        if (!rootAlive() || previewMotion !== 'auto' || autoPick || idle) return stop(false);
+        if (poked) return stop(true);
+        if (now - start > 800) { if (prev != null) gaps.push(now - prev); prev = now; }
+        if (gaps.length < 90) { requestAnimationFrame(frame); return; }
+        gaps.sort(function(a, b) { return a - b; });
+        var median = gaps[gaps.length >> 1];
+        var board = smallArmBoard();
+        autoPick = median > AUTO_SLOW_FRAME_MS || board ? 'low' : 'smooth';
+        showAutoPick(median, board);
+        stop(false);
+        restart();
+      }
+      requestAnimationFrame(frame);
+    }
+    function restartIfAuto() { if (previewMotion === 'auto') restart(); }
     function setIdle(on) {
       if (idle === on) return;
       idle = on;
@@ -9865,7 +9925,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       $('qc-experimental').addEventListener('change', function(evt) {
         if (evt.isTrusted) setExperimental($('qc-experimental').checked, true);
       });
-      setPreviewMotion(common.previewMotion || 'smooth');
+      setPreviewMotion(common.previewMotion || 'auto');
       ROOT.querySelectorAll('#qc-motion-seg button').forEach(function(b) {
         b.addEventListener('click', function() { setPreviewMotion(b.getAttribute('data-v'), true); });
       });

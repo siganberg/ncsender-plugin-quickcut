@@ -365,7 +365,7 @@ On a touchscreen, touch a field (or tab to it) and wait a second to see its tip 
 
 **Experimental Features**, above it, shows features still being tried out, each marked *Experimental*. Off, they're hidden and left out of the program, but their settings are kept; loading a program that uses one turns it on. Test builds (a `-test` version) start with it on, releases with it off.
 
-**Preview Motion**, beside them, sets how the shape previews move: **Smooth** (30 frames a second), **Low Power** (15, for a slow computer such as a Raspberry Pi) or **Still**. Every moving frame redraws the whole window, so fewer frames leave more for typing and for ncSender. The previews also stop after ten minutes without a touch or a key.
+**Preview Motion**, beside them, sets how the shape previews move: **Auto** (the default) uses Smooth, or Low Power when the computer can't keep up (it times the frames once the previews move, as on a Raspberry Pi); **Smooth** runs at the screen's rate; **Low Power** at 15 frames a second; **Still** not at all. Every moving frame redraws the whole window, so fewer frames leave more for typing and for ncSender. The previews also stop after ten minutes without a touch or a key.
 
 The [ncSender manual's QuickCut page](https://docs.ncsender.xyz/plugins/quickcut/) has more.
 
