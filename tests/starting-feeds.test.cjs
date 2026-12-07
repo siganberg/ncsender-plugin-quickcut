@@ -2,7 +2,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { startingFeeds } = require('../lib/starting-feeds.cjs');
+// The shared ncsender-feeds library (a dev dependency, pinned in package.json).
+const { startingFeeds, MATERIALS } = require('ncsender-feeds');
 
 test('a 1/4" 2-flute bit in MDF: 18000 RPM, chip 0.0762 mm, plunge 30%', () => {
   const f = startingFeeds(6.35, 2, 'mdf');
@@ -26,9 +27,13 @@ test('the chip is capped for big bits, and the feed by the machine', () => {
 test('spindle range and minimum feeds', () => {
   assert.equal(startingFeeds(6, 2, 'mdf', { maxRpm: 12000 }).rpm, 12000);
   assert.equal(startingFeeds(6, 2, 'foam', { minRpm: 15000 }).rpm, 15000);
+  // ncsender-feeds 0.2.0: a micro bit turns faster for its chip (up to the
+  // spindle max), and keeps it: a 0.5 mm 1-flute in aluminum is 24000 RPM at
+  // 54 mm/min, not 150 (which was 3.7x its chip and snaps it); plunge half.
   const tiny = startingFeeds(0.5, 1, 'aluminum');
-  assert.equal(tiny.feedMm, 150);
-  assert.equal(tiny.plungeMm, 60);
+  assert.deepEqual([tiny.rpm, tiny.feedMm, tiny.plungeMm, tiny.rpmRaised], [24000, 54, 27, true]);
+  assert.equal(startingFeeds(0.5, 1, 'aluminum', { maxRpm: 20000 }).rpm, 20000);
+  assert.equal(startingFeeds(6.35, 2, 'mdf').rpmRaised, false);
   assert.equal(startingFeeds(6, 1, 'mdf').feedMm * 2 - startingFeeds(6, 2, 'mdf').feedMm, 0);
 });
 
@@ -36,20 +41,28 @@ test('an unknown material is read as MDF', () => {
   assert.deepEqual(startingFeeds(6, 2, 'balsa'), startingFeeds(6, 2, 'mdf'));
 });
 
-test('config.html carries the same startingFeeds as lib/starting-feeds.cjs', () => {
+test('config.html carries the browser build of ncsender-feeds, as installed', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'config.html'), 'utf8');
-  const lib = fs.readFileSync(path.join(__dirname, '..', 'lib', 'starting-feeds.cjs'), 'utf8');
-  const body = (src) => {
-    const start = src.indexOf('function startingFeeds(');
-    let i = src.indexOf('{', start), depth = 0;
-    for (; i < src.length; i++) {
-      if (src[i] === '{') depth++;
-      else if (src[i] === '}' && --depth === 0) break;
-    }
-    return src.slice(start, i + 1).split('\n').map(l => l.trim()).join('\n');
-  };
-  assert.ok(html.indexOf('function startingFeeds(') >= 0);
-  assert.equal(body(html), body(lib));
+  const begin = '/* BEGIN ncsender-feeds */\n', end = '/* END ncsender-feeds */';
+  const i = html.indexOf(begin), j = html.indexOf(end);
+  assert.ok(i >= 0 && j > i, 'BEGIN / END ncsender-feeds lines');
+  const pasted = html.slice(i + begin.length, j);
+  const dist = fs.readFileSync(require.resolve('ncsender-feeds/global'), 'utf8');
+  assert.equal(pasted, dist.endsWith('\n') ? dist : dist + '\n', 'run node .scripts/inline.cjs');
+  // And it runs: the pasted copy gives what the library gives.
+  const pastedFeeds = new Function(pasted + '\nreturn NcFeeds;')();
+  assert.deepEqual(pastedFeeds.startingFeeds(6.35, 2, 'hardwood', { maxFeed: 5000 }, 'aggressive'), startingFeeds(6.35, 2, 'hardwood', { maxFeed: 5000 }, 'aggressive'));
+  assert.ok(/var startingFeeds = NcFeeds\.startingFeeds;/.test(html));
+  assert.equal(html.indexOf('function startingFeeds('), html.indexOf('function startingFeeds(', i), 'no other copy of startingFeeds');
+  assert.equal(html.indexOf('function startingFeeds(', j), -1, 'no other copy of startingFeeds');
+});
+
+test('every Material menu choice is in the library MATERIALS', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'config.html'), 'utf8');
+  const menu = html.slice(html.indexOf('id="qc-material"'), html.indexOf('</select>', html.indexOf('id="qc-material"')));
+  const values = [...menu.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(values.length, 8);
+  for (const v of values) assert.ok(MATERIALS[v], v);
 });
 
 test('stepover by material', () => {
