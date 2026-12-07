@@ -2,7 +2,11 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { startingFeeds } = require('../lib/starting-feeds.cjs');
+// The shared ncsender-feeds library as pasted into config.html (between its BEGIN/END lines).
+const html = fs.readFileSync(path.join(__dirname, '..', 'config.html'), 'utf8');
+const begin = html.indexOf('// BEGIN ncsender-feeds'), end = html.indexOf('// END ncsender-feeds');
+const pasted = html.slice(html.indexOf('\n', begin) + 1, end);
+const { startingFeeds } = new Function(pasted + '\nreturn NcFeeds;')();
 
 test('a 1/4" 2-flute bit in MDF: 18000 RPM, chip 0.0762 mm, plunge 30%', () => {
   const f = startingFeeds(6.35, 2, 'mdf');
@@ -26,9 +30,13 @@ test('the chip is capped for big bits, and the feed by the machine', () => {
 test('spindle range and minimum feeds', () => {
   assert.equal(startingFeeds(6, 2, 'mdf', { maxRpm: 12000 }).rpm, 12000);
   assert.equal(startingFeeds(6, 2, 'foam', { minRpm: 15000 }).rpm, 15000);
+  // A tiny bit keeps the material's chip: the spindle speeds up toward its max
+  // (rpmRaised) and the feed may stay under 150 mm/min; plunge at most half the feed.
   const tiny = startingFeeds(0.5, 1, 'aluminum');
-  assert.equal(tiny.feedMm, 150);
-  assert.equal(tiny.plungeMm, 60);
+  assert.equal(tiny.rpm, 24000);
+  assert.equal(tiny.rpmRaised, true);
+  assert.equal(tiny.feedMm, 54);
+  assert.equal(tiny.plungeMm, 27);
   assert.equal(startingFeeds(6, 1, 'mdf').feedMm * 2 - startingFeeds(6, 2, 'mdf').feedMm, 0);
 });
 
@@ -36,20 +44,15 @@ test('an unknown material is read as MDF', () => {
   assert.deepEqual(startingFeeds(6, 2, 'balsa'), startingFeeds(6, 2, 'mdf'));
 });
 
-test('config.html carries the same startingFeeds as lib/starting-feeds.cjs', () => {
-  const html = fs.readFileSync(path.join(__dirname, '..', 'config.html'), 'utf8');
-  const lib = fs.readFileSync(path.join(__dirname, '..', 'lib', 'starting-feeds.cjs'), 'utf8');
-  const body = (src) => {
-    const start = src.indexOf('function startingFeeds(');
-    let i = src.indexOf('{', start), depth = 0;
-    for (; i < src.length; i++) {
-      if (src[i] === '{') depth++;
-      else if (src[i] === '}' && --depth === 0) break;
-    }
-    return src.slice(start, i + 1).split('\n').map(l => l.trim()).join('\n');
-  };
-  assert.ok(html.indexOf('function startingFeeds(') >= 0);
-  assert.equal(body(html), body(lib));
+test('the ncsender-feeds copy in config.html matches the library', (t) => {
+  const libFile = path.join(__dirname, '..', '..', 'ncsender-feeds', 'dist', 'feeds.global.js');
+  if (!fs.existsSync(libFile)) { t.skip('no ../ncsender-feeds checkout'); return; }
+  assert.equal(pasted, fs.readFileSync(libFile, 'utf8'), 'run node .scripts/sync-feeds.mjs');
+});
+
+test('the dialog takes startingFeeds from the pasted library', () => {
+  assert.ok(html.indexOf('var startingFeeds = NcFeeds.startingFeeds;') > end);
+  assert.equal(html.indexOf('function startingFeeds('), html.indexOf('function startingFeeds(', begin));
 });
 
 test('stepover by material', () => {
