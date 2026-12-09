@@ -1,12 +1,12 @@
 ## What's Changed
 
-### ⚡ Faster on slow machines
-- Typing is quicker, most of all on a Raspberry Pi: QuickCut no longer re-measures every label menu and renames every - / + button on each key. On a Pi 5, a key in Circle went from about 370 ms to 290 ms (median), and the slow spikes are gone.
-- New **Preview Motion** setting in Help:
-  - **Auto** (the default) picks Smooth, or Low Power on a small board such as a Raspberry Pi, or when the screen can't keep up.
-  - **Smooth** runs the preview animations at the screen's rate, as before.
-  - **Low Power** moves them 15 times a second, about a third of the work. On a Pi 5, QuickCut open on a pattern went from about two cores to under one.
-  - **Still** stops them.
+### ✨ New Features
+- **Cut Direction: Climb or Conventional** on Rectangle, Circle, Polygon and Slot, and every shape under them (Trapezoid, Triangle, Arch, Ellipse, Star, Arc Slot). **Climb** is the default: clockwise around a part, counter-clockwise inside a hole or pocket. **Conventional** goes the other way and is gentler on a lighter machine.
+- Holding tabs, corner relief, pockets, chamfers and concentric copies all follow the direction, and the bit in the preview goes round the way the program will.
 
-### 🐛 Bug Fixes
-- Side view: the hole no longer opens before the bit gets there. It now follows the bit's tip down into the stock.
+![Cut Direction on the Rectangle tab](https://raw.githubusercontent.com/siganberg/ncsender-plugin-quickcut/main/docs/images/cut-direction.png)
+
+### 🔧 Good to know
+- Until now every shape was cut counter-clockwise, so an Outside cut was a conventional cut. With Climb as the default, Outside cuts now go clockwise. Pick Conventional to get the old way back.
+- A program saved before this release loads with the direction it was cut in.
+- A slot's Center line has a wall on each side, so it has no direction to pick.
