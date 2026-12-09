@@ -87,6 +87,8 @@ Every shape has an [Origin and Inset](#origin-and-inset), and all but Circle can
 
 The bit's diameter is allowed for: the size you type is the size you get. In the previews the solid outline is that size; for Inner (perimeter) and Outer, a fainter dashed line a bit diameter inside or outside it marks the cut's other edge, so the band between them is what the bit takes. The hatch shows what the bit removes: that band on an Outer cut, the whole inside on Inner (clearing). An inside corner can't be tighter than the bit's radius; when the bit rounds the corners more than you asked, the preview shows your shape dashed behind the cut.
 
+**Cut Direction** picks which way the bit goes round. **Climb** (the default) leaves the cleaner edge on most machines: clockwise around a part, counter-clockwise inside a hole or pocket. **Conventional** goes the other way and is gentler on a lighter machine. The preview's bit goes round the way the program will. A slot's Center line has no direction to pick. A program made before this setting loads with the direction it was cut in (Outer: Conventional; Inner: Climb).
+
 ### The previews
 
 Every shape's preview is drawn from the same code as Generate, and updates as you type. A crosshair marks X0 Y0.

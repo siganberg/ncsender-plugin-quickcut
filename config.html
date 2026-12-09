@@ -2127,6 +2127,7 @@
   .qc-shp-shape .qc-shape-fields { display: flex; flex-direction: column; gap: 10px; }
   .qc-shp-shape .qc-type-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .qc-shp-shape .qc-type-row > .qc-field:first-child { grid-column: 1 / -1; }
+  .qc-type-row > .qc-field.qc-dir-field { grid-column: 1 / -1; }
   .qc-shp-side .qc-row-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .qc-shp-side .qc-tabs-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: inherit; }
   .qc-shp-side .qc-tabs-fields[style*="none"] { display: none !important; }
@@ -2525,6 +2526,13 @@
                       <option value="outer" selected>Outer (part)</option>
                     </select>
                   </div>
+                  <div class="qc-field qc-dir-field" id="qc-rect-direction-field">
+                    <label for="qc-rect-direction">Cut Direction</label>
+                    <select class="qc-select" id="qc-rect-direction" title="Climb: the bit goes round so its teeth cut with the feed; chips start thick and it can leave a cleaner edge. Conventional: the other way round; each chip starts thin, gentler on lighter machines.">
+                      <option value="climb" selected>Climb</option>
+                      <option value="conventional">Conventional</option>
+                    </select>
+                  </div>
                   <div class="qc-field">
                     <label for="qc-rect-start-angle">Start Angle (°)</label>
                     <input class="qc-input" type="number" id="qc-rect-start-angle" step="1" value="0" title="Turns the rectangle about its center, CCW from +X (negative = CW). 90° = Width runs along Y. You can also twist the preview to turn it.">
@@ -2729,6 +2737,13 @@
                       <option value="inner">Inner (perimeter)</option>
                       <option value="clearing">Inner (clearing)</option>
                       <option value="outer" selected>Outer (part)</option>
+                    </select>
+                  </div>
+                  <div class="qc-field qc-dir-field" id="qc-circ-direction-field">
+                    <label for="qc-circ-direction">Cut Direction</label>
+                    <select class="qc-select" id="qc-circ-direction" title="Climb: the bit goes round so its teeth cut with the feed; chips start thick and it can leave a cleaner edge. Conventional: the other way round; each chip starts thin, gentler on lighter machines.">
+                      <option value="climb" selected>Climb</option>
+                      <option value="conventional">Conventional</option>
                     </select>
                   </div>
                   <div class="qc-field qc-circ-clearing-only" style="display: none;">
@@ -3001,6 +3016,13 @@
                       <option value="outer" selected>Outer (part)</option>
                     </select>
                   </div>
+                  <div class="qc-field qc-dir-field" id="qc-poly-direction-field">
+                    <label for="qc-poly-direction">Cut Direction</label>
+                    <select class="qc-select" id="qc-poly-direction" title="Climb: the bit goes round so its teeth cut with the feed; chips start thick and it can leave a cleaner edge. Conventional: the other way round; each chip starts thin, gentler on lighter machines.">
+                      <option value="climb" selected>Climb</option>
+                      <option value="conventional">Conventional</option>
+                    </select>
+                  </div>
                   <div class="qc-field">
                     <label for="qc-poly-corner" id="qc-poly-corner-label">Corner Radius</label>
                     <input class="qc-input" type="text" autocomplete="off" spellcheck="false" data-unit="length" id="qc-poly-corner" min="0" step="0.01" value="0" title="Rounds every corner (0 = sharp). On an Inner cut a corner can't be tighter than the bit's radius; the preview shows what you'll get. With Corner Relief, a radius smaller than the bit's sets how far into each corner the notch goes, for a part with rounded corners of its own.">
@@ -3255,6 +3277,13 @@
                       <option value="inner" selected>Inner (perimeter)</option>
                       <option value="clearing">Inner (clearing)</option>
                       <option value="outer">Outer (part)</option>
+                    </select>
+                  </div>
+                  <div class="qc-field qc-dir-field" id="qc-slt-direction-field">
+                    <label for="qc-slt-direction">Cut Direction</label>
+                    <select class="qc-select" id="qc-slt-direction" title="Climb: the bit goes round so its teeth cut with the feed; chips start thick and it can leave a cleaner edge. Conventional: the other way round; each chip starts thin, gentler on lighter machines.">
+                      <option value="climb" selected>Climb</option>
+                      <option value="conventional">Conventional</option>
                     </select>
                   </div>
                   <div class="qc-field qc-slt-arc-only" style="display: none;">
@@ -6594,6 +6623,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       cornerRadius: rectKind() === 'ellipse' ? 0 : num('qc-rect-corner', 0),
       startAngleDeg: num('qc-rect-start-angle', 0),
       cutType:      $('qc-rect-cut-type').value,
+      cutDirection: $('qc-rect-direction').value,
       chamfer:      readChamferForm('rect'),
       cornerRelief: $('qc-rect-corner-relief').value,
       tabs:         readTabsForm('rect'),
@@ -6661,6 +6691,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     return withPatternGaps('circ', Object.assign({}, common, {
       diameter:     num('qc-circ-diameter', 0),
       cutType:      $('qc-circ-cut-type').value,
+      cutDirection: $('qc-circ-direction').value,
       tabs:         readTabsForm('circ'),
       origin:       $('qc-circ-origin').value,
       inset:      readInset('circ'),
@@ -7009,6 +7040,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       innerRatio:    starInnerMode() === 'ratio' ? num('qc-poly-inner', 0) : null,
       cornerRadius:  polyKind() === 'star' ? 0 : num('qc-poly-corner', 0),
       cutType:       $('qc-poly-cut-type').value,
+      cutDirection:  $('qc-poly-direction').value,
       cornerRelief:  $('qc-poly-corner-relief').value,
       tabs:          readTabsForm('poly'),
       origin:        $('qc-poly-origin').value,
@@ -9909,6 +9941,15 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // With no argument: restore everything saved, at startup. With `loaded`
   // (Load: one shape's settings and the common spindle values), only what
   // it carries changes.
+  // Cut Direction. A program from before the setting went round counter-
+  // clockwise: climb inside a shape, conventional around a part, and
+  // loads as that. Nothing saved yet: Climb.
+  function hydrateDirection(prefix, s, loadedShape) {
+    var sel = $('qc-' + prefix + '-direction');
+    if (s.cutDirection === 'climb' || s.cutDirection === 'conventional') sel.value = s.cutDirection;
+    else if (loadedShape) sel.value = s.cutType === 'outer' ? 'conventional' : 'climb';
+  }
+
   function hydrateSavedSettings(loaded) {
     var saved = loaded || initialConfig || {};
     var common = saved.common || {};
@@ -9986,6 +10027,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     showRectKind(false);
     if (rect.startAngleDeg != null) $('qc-rect-start-angle').value = rect.startAngleDeg;
     if (rect.cutType)               $('qc-rect-cut-type').value = rect.cutType;
+    hydrateDirection('rect', rect, loaded && !!saved.rectangle);
     if (saved.rectangle)            $('qc-rect-corner-relief').value = rect.cornerRelief || 'none';
     if (rect.origin)                setOriginPickerValue('qc-rect-origin', migrateOrigin(rect.origin));
     hydrateInset('rect', rect.inset);
@@ -10000,6 +10042,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var circ = saved.circle || {};
     if (circ.diameter != null)      $('qc-circ-diameter').value = roundDisplay(mmToDisplay(circ.diameter));
     if (circ.cutType)               $('qc-circ-cut-type').value = circ.cutType;
+    hydrateDirection('circ', circ, loaded && !!saved.circle);
     if (circ.origin)                setOriginPickerValue('qc-circ-origin', migrateOrigin(circ.origin));
     hydrateInset('circ', circ.inset);
     if (circ.depth != null)         $('qc-circ-depth').value  = roundDisplay(mmToDisplay(circ.depth));
@@ -10082,6 +10125,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     if (poly.startAngleDeg != null) $('qc-poly-start-angle').value = poly.startAngleDeg;
     if (poly.cornerRadius != null)  $('qc-poly-corner').value = roundDisplay(mmToDisplay(poly.cornerRadius));
     if (poly.cutType)               $('qc-poly-cut-type').value = poly.cutType;
+    hydrateDirection('poly', poly, loaded && !!saved.polygon);
     if (saved.polygon)              $('qc-poly-kind').value = poly.kind === 'star' ? 'star' : 'polygon';
     if (poly.innerDiameter > 0)     $('qc-poly-inner').value = roundDisplay(mmToDisplay(poly.innerDiameter));
     // STAR_DEFAULT once for every star, saved ones too (starDefaults marks
@@ -10125,6 +10169,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     if (slt.sweepDeg != null)       $('qc-slt-sweep').value    = slt.sweepDeg;
     if (slt.bulgeAngleDeg != null)  $('qc-slt-bulge').value    = slt.bulgeAngleDeg;
     if (slt.cutType)                $('qc-slt-cut-type').value = slt.cutType;
+    hydrateDirection('slt', slt, loaded && !!saved.slot);
     if (slt.origin)                 setOriginPickerValue('qc-slt-origin', slt.origin);
     if (slt.stepoverPct != null)    $('qc-slt-stepover').value = slt.stepoverPct;
     hydrateTabs('slt', slt.tabs);
@@ -10285,6 +10330,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         cornerRadius: displayToMm(num('qc-rect-corner', 0)),
         startAngleDeg: params.startAngleDeg,
         cutType:      params.cutType,
+        cutDirection: params.cutDirection,
         cornerRelief: params.cornerRelief,
         origin:       params.origin,
         inset:      insetToMm(params.inset),
@@ -10300,6 +10346,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         tool:         toolForShape,
         diameter:     displayToMm(params.diameter),
         cutType:      params.cutType,
+        cutDirection: params.cutDirection,
         origin:       params.origin,
         inset:      insetToMm(params.inset),
         depth:        displayToMm(params.depth),
@@ -10367,6 +10414,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         starDiameter:  displayToMm(num('qc-poly-star-dia', 0)),
         cornerRadius:  displayToMm(num('qc-poly-corner', 0)),
         cutType:       params.cutType,
+        cutDirection:  params.cutDirection,
         cornerRelief:  params.cornerRelief,
         origin:        params.origin,
         inset:       insetToMm(params.inset),
@@ -10392,6 +10440,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         rise:          displayToMm(params.rise),
         bulgeAngleDeg: params.bulgeAngleDeg,
         cutType:       params.cutType,
+        cutDirection:  params.cutDirection,
         origin:        params.origin,
         inset:         insetToMm(params.inset),
         depth:         displayToMm(params.depth),
@@ -11026,6 +11075,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   }
 
   function wireRectangleForm() {
+    $('qc-rect-direction').addEventListener('change', updateRectanglePreview);
     $('qc-rect-cut-type').addEventListener('change', function() {
       updateClearingVisibility('rect');
       updateRectanglePreview();
@@ -11670,6 +11720,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   }
 
   function wireCircleForm() {
+    $('qc-circ-direction').addEventListener('change', updateCirclePreview);
     $('qc-circ-cut-type').addEventListener('change', function() {
       showChamferFields();
       updateClearingVisibility('circ');
@@ -13887,8 +13938,36 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     }
     return sideSvg;
   }
+  // Whether the shape's laps are cut clockwise (the generator's
+  // cutsClockwise): Climb around a part, Conventional inside a shape.
+  function cutsClockwiseNow(prefix, cutType) {
+    var sel = $('qc-' + prefix + '-direction');
+    if (!sel || cutType === 'center') return false;
+    return (cutType === 'outer') === (sel.value === 'climb');
+  }
+  // A cut's preview path (one M, then L and A only) the other way round,
+  // so the bit and the slot opening behind it follow a clockwise cut.
+  function reversePathD(d) {
+    if (!d || /[^MLA\d\s,.\-]/.test(d)) return d;
+    var re = /([MLA])([^MLA]*)/g, m, pts = [], arcs = [];
+    while ((m = re.exec(d))) {
+      var v = m[2].trim().split(/[\s,]+/);
+      if (m[1] === 'M') { if (pts.length || v.length !== 2) return d; pts.push(v); }
+      else if (m[1] === 'L') { if (!pts.length || v.length !== 2) return d; pts.push(v); arcs.push(null); }
+      else { if (!pts.length || v.length !== 7) return d; pts.push(v.slice(5)); arcs.push(v.slice(0, 5)); }
+    }
+    if (pts.length < 2) return d;
+    var out = 'M' + pts[pts.length - 1].join(',');
+    for (var i = arcs.length - 1; i >= 0; i--) {
+      var a = arcs[i], to = pts[i].join(',');
+      out += a ? ' A' + a[0] + ',' + a[1] + ' ' + a[2] + ' ' + a[3] + ' ' + (a[4] === '1' ? 0 : 1) + ' ' + to : ' L' + to;
+    }
+    return out;
+  }
+
   function updateRectanglePreview() {
     selectSeg('qc-rect-cut-type', [['outer', 'Outside'], ['inner', 'Inside'], ['clearing', 'Pocket']]);
+    selectSeg('qc-rect-direction', [['climb', 'Climb'], ['conventional', 'Conventional']]);
     selectSeg('qc-rect-corner-relief', [['none', 'None'], ['dogbone', 'Dog-bone'], ['tbone', 'T-bone']]);
     syncSelectSegs();
     var sideSvg = placeShapeSideFig('rect', 'rectangle');
@@ -14073,6 +14152,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         if (d) cuts.push({ i: i, d: d, len: loopLen(g) });
       });
     });
+    var cwCut = cutsClockwiseNow('rect', cutType);
+    if (cwCut) cuts.forEach(function(c) { c.d = reversePathD(c.d); });
     var paths = cuts.map(function(c) { return c.d; });
     // Every cut is taken as going right through: the bit goes round each
     // copy in turn, and as each loop closes its waste comes away (Inside
@@ -14262,6 +14343,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       if (chf) {
         var gb = cutType === 'outer' ? br - cwV * s : cwV * s - br;
         ds = copies.map(function(q, i) { return ringPath(Tc(i), gb, cr + gb); }).filter(Boolean);
+        if (cwCut) ds = ds.map(reversePathD);
       }
       return '<g class="qc-shp-bit-g" pointer-events="none"><circle r="' + F(br) + '" class="qc-shp-bit"/>' +
         '<g class="qc-fig-spin"><path d="M0 ' + F(-br) + ' A' + F(br) + ' ' + F(br) + ' 0 0 1 ' + F(br * 0.82) + ' ' + F(br * 0.55) + ' L0 0Z M0 ' + F(br) + ' A' + F(br) + ' ' + F(br) + ' 0 0 1 ' + F(-br * 0.82) + ' ' + F(-br * 0.55) + ' L0 0Z" fill="rgba(43,48,56,.55)"/></g>' +
@@ -14439,6 +14521,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         if (ring) cuts.push({ i: i, d: segsD(ring, Ti), len: lenOf(ring) });
       });
     });
+    var cwCut = cutsClockwiseNow(sh.prefix, cutType);
+    if (cwCut) cuts.forEach(function(c) { c.d = reversePathD(c.d); });
     var paths = cuts.map(function(c) { return c.d; });
     var live = !CUT_REDUCED && cuts.length > 0;
     var nConc = (sh.concentric || []).length;
@@ -14562,6 +14646,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       if (chf) {
         var gb = cutType === 'outer' ? brad - cwV * s : cwV * s - brad;
         ds = copies.map(function(q, i) { return segsD(sh.offset(gb / s, CR), Tc(i)); }).filter(Boolean);
+        if (cwCut) ds = ds.map(reversePathD);
       }
       // The bit's metal, this view's own (the class's points at the Rectangle's).
       bit = '<defs><linearGradient id="qc-' + sh.prefix + '-rod" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8f98a5"/><stop offset=".45" stop-color="#f3f5f8"/><stop offset="1" stop-color="#7d8693"/></linearGradient></defs>' +
@@ -15720,6 +15805,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
 
   function updateCirclePreview() {
     selectSeg('qc-circ-cut-type', [['outer', 'Outside'], ['inner', 'Inside'], ['clearing', 'Pocket']]);
+    selectSeg('qc-circ-direction', [['climb', 'Climb'], ['conventional', 'Conventional']]);
     syncSelectSegs();
     schedulePatternPreview();
     updateInsetState('circ');
@@ -16831,6 +16917,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
 
   function updatePolygonPreview() {
     selectSeg('qc-poly-cut-type', [['outer', 'Outside'], ['inner', 'Inside'], ['clearing', 'Pocket']]);
+    selectSeg('qc-poly-direction', [['climb', 'Climb'], ['conventional', 'Conventional']]);
     selectSeg('qc-poly-corner-relief', [['none', 'None'], ['dogbone', 'Dog-bone'], ['tbone', 'T-bone']]);
     syncSelectSegs();
     schedulePatternPreview();
@@ -16885,6 +16972,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     }
   }
   function wirePolygonForm() {
+    $('qc-poly-direction').addEventListener('change', updatePolygonPreview);
     $('qc-poly-kind').addEventListener('change', function() { showPolyKind(true); updatePolygonPreview(); kindPicked('polygon'); });
     $('qc-poly-inner').addEventListener('input', updatePolygonPreview);
     // The side view shows Total Depth, Depth of Cut and the tabs' height.
@@ -16995,6 +17083,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       rise:          num('qc-slt-rise', 0),
       bulgeAngleDeg: num('qc-slt-bulge', 90),
       cutType:       $('qc-slt-cut-type').value,
+      cutDirection:  $('qc-slt-direction').value,
       tabs:          readTabsForm('slt'),
       concentric:    readConcentricForm('slt'),
       origin:        $('qc-slt-origin').value,
@@ -17089,6 +17178,9 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // center, to make it the Origin.
   function updateSlotPreview() {
     selectSeg('qc-slt-cut-type', [['outer', 'Outside'], ['inner', 'Inside'], ['clearing', 'Pocket'], ['center', 'Center']]);
+    selectSeg('qc-slt-direction', [['climb', 'Climb'], ['conventional', 'Conventional']]);
+    // A centre-line cut has a wall on each side: no direction to pick.
+    $('qc-slt-direction-field').style.display = $('qc-slt-cut-type').value === 'center' ? 'none' : '';
     syncSelectSegs();
     schedulePatternPreview();
     updateInsetState('slt');
@@ -17318,6 +17410,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   }
 
   function wireSlotForm() {
+    $('qc-slt-direction').addEventListener('change', updateSlotPreview);
     ['qc-slt-width', 'qc-slt-length', 'qc-slt-angle', 'qc-slt-radius', 'qc-slt-start', 'qc-slt-sweep',
      'qc-slt-chord', 'qc-slt-rise', 'qc-slt-bulge'].forEach(function(id) {
       $(id).addEventListener('input', updateSlotPreview);
@@ -18131,6 +18224,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         for (var i = 0; i < opts.extraComments.length; i++) lines.push(comment(opts.extraComments[i]));
       }
       if (params.cutType) lines.push(comment('Cut Type: ' + params.cutType));
+      if (/^(inner|outer|clearing)$/.test(params.cutType) && /^(climb|conventional)$/.test(params.cutDirection)) lines.push(comment('Cut Direction: ' + params.cutDirection));
       if (straightIn) lines.push(comment('Entry: straight down, no ramps, for a ' + entry));
       lines.push(comment('Z0: ' + (opts.z0 || 'the top of the stock')));
       lines.push('(Bit Diameter: ' + params.bitDiameter + unitsLabel + (params.toolNumber > 0 ? ', T' + params.toolNumber : '') + ')');
@@ -19010,6 +19104,38 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       return { type: 'arc', cx: seg.cx, cy: seg.cy, r: seg.r, a0: a, a1: seg.a0, len: seg.len, dir: -sg };
     }
 
+    // Which way round a closed cut goes. Every lap is built counter-
+    // clockwise: with the spindle clockwise (M3) that's a climb cut inside
+    // a shape (the wall on the bit's right) and a conventional cut around a
+    // part. params.cutDirection ('climb' | 'conventional') asks for one, so
+    // the lap is cut clockwise where that needs it. Without it (programs
+    // from before the setting) every lap stays counter-clockwise. A
+    // centre-line cut has a wall on each side and isn't turned.
+    function cutsClockwise(params, cutType) {
+      var d = params && params.cutDirection, t = cutType || (params && params.cutType) || 'inner';
+      if ((d !== 'climb' && d !== 'conventional') || t === 'center') return false;
+      return (t === 'outer') === (d === 'climb');
+    }
+    // The same closed lap the other way round, from the same start point.
+    function lapWay(segs, cw) {
+      if (!cw || !segs) return segs;
+      return segs.slice().reverse().map(function(s) {
+        var r = reverseSeg(s);
+        if (s.relief) r.relief = true;
+        return r;
+      });
+    }
+    // The tab spans (tabIntervals) of that lap: the same places, measured
+    // the other way round.
+    function tabsWay(intervals, segs, cw) {
+      if (!cw) return intervals;
+      var total = 0;
+      for (var i = 0; i < segs.length; i++) total += tabLen(segs[i]);
+      return intervals.map(function(t) { return { start: total - t.end, end: total - t.start }; })
+        .sort(function(x, y) { return x.start - y.start; });
+    }
+    function arcWord(cw) { return cw ? 'G2' : 'G3'; }
+
     function emitSegmentPiece(lines, seg, s, e, feedSuffix) {
       if (seg.type === 'line') {
         var f = e / seg.len;
@@ -19350,6 +19476,11 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       var segs = tabs ? (bones || rectangleSegments(geom)) : null;
       var intervals = tabs ? tabIntervals(segs, tabs, params.bitDiameter) : [];
       var tabTop = intervals.length ? depth - tabs.height : null;
+      if (cutsClockwise(params)) {
+        intervals = tabsWay(intervals, segs || [], true);
+        segs = lapWay(segs, true);
+        bones = lapWay(bones || rectangleSegments(geom), true);
+      }
 
       var levels = depthLevels(depth, depthOfCut, tabTop);
       for (var i = 0; i < levels.length; i++) {
@@ -19425,6 +19556,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
 
     function emitOneRectangleClearing(lines, params, offsetX, offsetY, step, rotationDeg) {
       var base = computeRectangleGeom(params, offsetX, offsetY, rotationDeg);
+      var cw = cutsClockwise(params);
       var depth = params.depth;
       var depthOfCut = params.depthOfCut;
       var feedRate = params.feedRate;
@@ -19483,10 +19615,10 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
           for (var t = 0; t < numTurns; t++) {
             var midZ = prevZ - pitchPerTurn * t - pitchPerTurn / 2;
             var endZ = prevZ - pitchPerTurn * (t + 1);
-            lines.push('G3 X' + helixLeftX.toFixed(5) + ' Y' + base.cy.toFixed(5) +
+            lines.push(arcWord(cw) + ' X' + helixLeftX.toFixed(5) + ' Y' + base.cy.toFixed(5) +
                        ' I' + (-helixRadius).toFixed(5) + ' J0' +
                        ' Z' + midZ.toFixed(3) + ' F' + plungeFeedRate);
-            lines.push('G3 X' + helixRightX.toFixed(5) + ' Y' + base.cy.toFixed(5) +
+            lines.push(arcWord(cw) + ' X' + helixRightX.toFixed(5) + ' Y' + base.cy.toFixed(5) +
                        ' I' + helixRadius.toFixed(5) + ' J0' +
                        ' Z' + endZ.toFixed(3) + ' F' + plungeFeedRate);
           }
@@ -19505,7 +19637,9 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
           for (var i = 0; i < levels.length; i++) {
             var lvl = levels[i];
             if (i === levels.length - 1 && cornerRelief(params) && lvl.cornerR <= 0) {
-              emitSegmentLap(lines, cornerReliefSegments(rectangleSegments(lvl), cornerRelief(params), base.toolRadius, params.cornerRadius), feedRate);
+              emitSegmentLap(lines, lapWay(cornerReliefSegments(rectangleSegments(lvl), cornerRelief(params), base.toolRadius, params.cornerRadius), cw), feedRate);
+            } else if (cw) {
+              emitSegmentLap(lines, lapWay(rectangleSegments(lvl), cw), feedRate);
             } else {
               emitRectanglePath(lines, lvl, feedRate);
             }
@@ -19610,6 +19744,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
 
     function emitOneCircle(lines, params, offsetX, offsetY) {
       var geom = computeCircleGeom(params, offsetX, offsetY);
+      var cw = cutsClockwise(params);
       var cx = geom.cx, cy = geom.cy, pathRadius = geom.pathRadius;
       var depth = params.depth;
       var depthOfCut = params.depthOfCut;
@@ -19632,6 +19767,10 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       var tabs = tabSettings(params);
       var segs = tabs ? circleSegments(geom) : null;
       var intervals = tabs ? tabIntervals(segs, tabs, params.bitDiameter) : [];
+      if (cw && segs) {
+        intervals = tabsWay(intervals, segs, cw);
+        segs = lapWay(segs, cw);
+      }
       var tabTop = intervals.length ? depth - tabs.height : null;
       var levels = depthLevels(depth, depthOfCut, tabTop);
 
@@ -19653,9 +19792,9 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
           // last one before the cleanup lap is that lap.
           var lastHere = i === levels.length - 1 || (tabTop != null && levels[i + 1] > tabTop + 1e-6);
           if (plunges && lap >= minRamp && !lastHere) {
-            lines.push('G3 X' + (cx - pathRadius).toFixed(5) + ' Y' + cy.toFixed(5) +
+            lines.push(arcWord(cw) + ' X' + (cx - pathRadius).toFixed(5) + ' Y' + cy.toFixed(5) +
                        ' I' + (-pathRadius).toFixed(5) + ' J0 F' + feedRate);
-            lines.push('G3 X' + (cx + pathRadius).toFixed(5) + ' Y' + cy.toFixed(5) +
+            lines.push(arcWord(cw) + ' X' + (cx + pathRadius).toFixed(5) + ' Y' + cy.toFixed(5) +
                        ' I' + pathRadius.toFixed(5) + ' J0');
           }
           continue;
@@ -19666,11 +19805,11 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
           var endZ = prevZ + (targetZ - prevZ) * h / turns;
           var midZ = prevZ + (targetZ - prevZ) * (h - 0.5) / turns;
           // Top-half semicircle: (right, cy) → (left, cy), CCW.
-          lines.push('G3 X' + (cx - pathRadius).toFixed(5) + ' Y' + cy.toFixed(5) +
+          lines.push(arcWord(cw) + ' X' + (cx - pathRadius).toFixed(5) + ' Y' + cy.toFixed(5) +
                      ' I' + (-pathRadius).toFixed(5) + ' J0' +
                      ' Z' + midZ.toFixed(3) + helixFeed);
           // Bottom-half semicircle: (left, cy) → (right, cy), CCW.
-          lines.push('G3 X' + (cx + pathRadius).toFixed(5) + ' Y' + cy.toFixed(5) +
+          lines.push(arcWord(cw) + ' X' + (cx + pathRadius).toFixed(5) + ' Y' + cy.toFixed(5) +
                      ' I' + pathRadius.toFixed(5) + ' J0' +
                      ' Z' + (h === turns ? targetZ : endZ).toFixed(3) + helixFeed);
         }
@@ -19679,9 +19818,9 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
 
       // Final cleanup full-circle at target Z — removes spiral marks from
       // the descending pass.
-      lines.push('G3 X' + (cx - pathRadius).toFixed(5) + ' Y' + cy.toFixed(5) +
+      lines.push(arcWord(cw) + ' X' + (cx - pathRadius).toFixed(5) + ' Y' + cy.toFixed(5) +
                  ' I' + (-pathRadius).toFixed(5) + ' J0 F' + feedRate);
-      lines.push('G3 X' + (cx + pathRadius).toFixed(5) + ' Y' + cy.toFixed(5) +
+      lines.push(arcWord(cw) + ' X' + (cx + pathRadius).toFixed(5) + ' Y' + cy.toFixed(5) +
                  ' I' + pathRadius.toFixed(5) + ' J0');
 
       for (; i < levels.length; i++) {
@@ -20192,6 +20331,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     // point (a square pocket the tip reaches the middle of) is a plunge
     // there, like a countersink.
     function emitChamferPasses(lines, params, plan, segs, center) {
+      segs = lapWay(segs, cutsClockwise(params));
       var first = segs[0];
       var x0 = !first ? center.x : first.type === 'line' ? first.x0 : first.cx + first.r * Math.cos(first.a0);
       var y0 = !first ? center.y : first.type === 'line' ? first.y0 : first.cy + first.r * Math.sin(first.a0);
@@ -20221,6 +20361,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     // A hole too small for a circle is a countersink at its center.
     function emitOneCircleChamfer(lines, params, plan, cx, cy) {
       var r = plan.pathRadius;
+      var cw = cutsClockwise(params);
       var feedRate = params.feedRate;
       var plungeFeedRate = params.plungeFeedRate;
       var lap = 2 * Math.PI * r;
@@ -20243,16 +20384,16 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         var turns = Math.min(64, Math.max(1, Math.ceil((prevZ - targetZ) / (lap * rampSlope) - 1e-9)));
         var helixFeed = ' F' + slopeFeed((prevZ - targetZ) / turns / lap, feedRate, plungeFeedRate);
         for (var h = 1; h <= turns; h++) {
-          lines.push('G3 X' + (cx - r).toFixed(5) + ' Y' + cy.toFixed(5) +
+          lines.push(arcWord(cw) + ' X' + (cx - r).toFixed(5) + ' Y' + cy.toFixed(5) +
                      ' I' + (-r).toFixed(5) + ' J0' +
                      ' Z' + (prevZ + (targetZ - prevZ) * (h - 0.5) / turns).toFixed(3) + helixFeed);
-          lines.push('G3 X' + (cx + r).toFixed(5) + ' Y' + cy.toFixed(5) +
+          lines.push(arcWord(cw) + ' X' + (cx + r).toFixed(5) + ' Y' + cy.toFixed(5) +
                      ' I' + r.toFixed(5) + ' J0' +
                      ' Z' + (prevZ + (targetZ - prevZ) * h / turns).toFixed(3) + helixFeed);
         }
-        lines.push('G3 X' + (cx - r).toFixed(5) + ' Y' + cy.toFixed(5) +
+        lines.push(arcWord(cw) + ' X' + (cx - r).toFixed(5) + ' Y' + cy.toFixed(5) +
                    ' I' + (-r).toFixed(5) + ' J0 F' + feedRate);
-        lines.push('G3 X' + (cx + r).toFixed(5) + ' Y' + cy.toFixed(5) +
+        lines.push(arcWord(cw) + ' X' + (cx + r).toFixed(5) + ' Y' + cy.toFixed(5) +
                    ' I' + r.toFixed(5) + ' J0');
         prevZ = targetZ;
       }
@@ -20314,6 +20455,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
 
     function emitOneCircleClearing(lines, params, offsetX, offsetY, step) {
       var geom = computeCircleGeom(params, offsetX, offsetY);
+      var cw = cutsClockwise(params);
       var cx = geom.cx, cy = geom.cy;
       var pathRadius = geom.pathRadius;
       var toolRadius = geom.toolRadius;
@@ -20362,10 +20504,10 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
           for (var t = 0; t < numTurns; t++) {
             var midZ = prevZ - pitchPerTurn * t - pitchPerTurn / 2;
             var endZ = prevZ - pitchPerTurn * (t + 1);
-            lines.push('G3 X' + helixLeftX.toFixed(5) + ' Y' + cy.toFixed(5) +
+            lines.push(arcWord(cw) + ' X' + helixLeftX.toFixed(5) + ' Y' + cy.toFixed(5) +
                        ' I' + (-helixRadius).toFixed(5) + ' J0' +
                        ' Z' + midZ.toFixed(3) + ' F' + plungeFeedRate);
-            lines.push('G3 X' + helixRightX.toFixed(5) + ' Y' + cy.toFixed(5) +
+            lines.push(arcWord(cw) + ' X' + helixRightX.toFixed(5) + ' Y' + cy.toFixed(5) +
                        ' I' + helixRadius.toFixed(5) + ' J0' +
                        ' Z' + endZ.toFixed(3) + ' F' + plungeFeedRate);
           }
@@ -20378,9 +20520,9 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
                      ' F' + plungeFeedRate);
           for (var i = 0; i < radii.length; i++) {
             var rr = radii[i];
-            lines.push('G3 X' + (cx - rr).toFixed(5) + ' Y' + cy.toFixed(5) +
+            lines.push(arcWord(cw) + ' X' + (cx - rr).toFixed(5) + ' Y' + cy.toFixed(5) +
                        ' I' + (-rr).toFixed(5) + ' J0 F' + feedRate);
-            lines.push('G3 X' + (cx + rr).toFixed(5) + ' Y' + cy.toFixed(5) +
+            lines.push(arcWord(cw) + ' X' + (cx + rr).toFixed(5) + ' Y' + cy.toFixed(5) +
                        ' I' + rr.toFixed(5) + ' J0');
             if (i < radii.length - 1) {
               lines.push('G1 X' + (cx + radii[i + 1]).toFixed(xyDp) + ' Y' + cy.toFixed(xyDp) +
@@ -21250,6 +21392,12 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       var segs = tabs ? (roundSegs || bones || polygonSegments(geom)) : null;
       var intervals = tabs ? tabIntervals(segs, tabs, params.bitDiameter) : [];
       var tabTop = intervals.length ? depth - tabs.height : null;
+      if (cutsClockwise(params)) {
+        intervals = tabsWay(intervals, segs || [], true);
+        segs = lapWay(segs, true);
+        bones = lapWay(roundSegs || bones || polygonSegments(geom), true);
+        roundSegs = null;
+      }
 
       var levels = depthLevels(depth, depthOfCut, tabTop);
       for (var l = 0; l < levels.length; l++) {
@@ -21345,6 +21493,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       var depthOfCut = params.depthOfCut;
       var feedRate = params.feedRate;
       var plungeFeedRate = params.plungeFeedRate;
+      var cw = cutsClockwise(params);
 
       // Build concentric path radii outermost → innermost, then reverse.
       // Each pass shrinks the apothem by `step`; corresponding path
@@ -21376,7 +21525,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       var currentDepth = 0;
       while (currentDepth < depth - 1e-6) {
         var nextDepth = Math.min(depth, currentDepth + depthOfCut);
-        rampIn(lines, polygonSegments({ cx: geom.cx, cy: geom.cy, pathRadius: radii[0], sides: geom.sides, startAngle: geom.startAngle }),
+        rampIn(lines, lapWay(polygonSegments({ cx: geom.cx, cy: geom.cy, pathRadius: radii[0], sides: geom.sides, startAngle: geom.startAngle }), cw),
                -currentDepth, -nextDepth, Infinity, feedRate, plungeFeedRate);
 
         for (var r = 0; r < radii.length; r++) {
@@ -21389,10 +21538,11 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
             lines.push('G1 X' + verts[0].x.toFixed(xyDp) + ' Y' + verts[0].y.toFixed(xyDp) +
                        ' F' + plungeFeedRate);
           }
-          if (r === radii.length - 1 && cornerRelief(params)) {
+          var relieved = r === radii.length - 1 && cornerRelief(params);
+          if (relieved || cw) {
             var ring = [];
             for (var vi = 0; vi < verts.length; vi++) pushLine(ring, verts[vi], verts[(vi + 1) % verts.length]);
-            emitSegmentLap(lines, cornerReliefSegments(ring, cornerRelief(params), geom.toolRadius, params.cornerRadius, true), feedRate);
+            emitSegmentLap(lines, lapWay(relieved ? cornerReliefSegments(ring, cornerRelief(params), geom.toolRadius, params.cornerRadius, true) : ring, cw), feedRate);
             continue;
           }
           for (var i = 1; i <= verts.length; i++) {
@@ -21444,6 +21594,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       if (cornerRelief(params) && rings.length) {
         rings[rings.length - 1] = cornerReliefSegments(rings[rings.length - 1], cornerRelief(params), geom.toolRadius, params.cornerRadius, true);
       }
+      if (cutsClockwise(params)) rings = rings.map(function(ring) { return lapWay(ring, true); });
 
       var safeHeight = safeHopDelta.toFixed(3);
       var slowPlungeStart = (isImperial ? (2 * 0.0393701) : 2).toFixed(3);
@@ -21924,6 +22075,10 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       var tabs = tabSettings(params);
       var intervals = tabs ? tabIntervals(lap, tabs, params.bitDiameter) : [];
       var tabTop = intervals.length ? depth - tabs.height : null;
+      if (cutsClockwise(params)) {
+        intervals = tabsWay(intervals, lap, true);
+        lap = lapWay(lap, true);
+      }
 
       var levels = depthLevels(depth, params.depthOfCut, tabTop);
       for (var l = 0; l < levels.length; l++) {
@@ -21964,6 +22119,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       var rings = geom.rings.slice();
       var relief = !geom.rounded && geom.allCorners && cornerRelief(params);
       if (relief) rings[rings.length - 1] = cornerReliefSegments(rings[rings.length - 1], relief, r, params.cornerRadius);
+      if (cutsClockwise(params)) rings = rings.map(function(ring) { return lapWay(ring, true); });
 
       var safeHeight = safeHopDelta.toFixed(3);
       var slowPlungeStart = (isImperial ? (2 * 0.0393701) : 2).toFixed(3);
@@ -22570,6 +22726,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         ds.reverse();
         var rings = [slotCenterLoop(pc)].concat(ds.map(function(dd) { return slotOutline(pc, dd); }))
           .filter(function(r) { return r.length; });
+        if (cutsClockwise(params, 'clearing')) rings = rings.map(function(ring) { return lapWay(ring, true); });
         var first = rings.length ? segmentStart(rings[0][0]) : mid;
         var levelsR = depthLevels(depth, params.depthOfCut, null);
         approach(first);
@@ -22594,6 +22751,10 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       var tabs = tabSettings(params);
       var intervals = tabs ? tabIntervals(segs, tabs, params.bitDiameter) : [];
       var tabTop = intervals.length ? depth - tabs.height : null;
+      if (cutsClockwise(params, cutType)) {
+        intervals = tabsWay(intervals, segs, true);
+        segs = lapWay(segs, true);
+      }
       var levels = depthLevels(depth, params.depthOfCut, tabTop);
       approach(segmentStart(segs[0]));
       for (var k = 0; k < levels.length; k++) {
