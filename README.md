@@ -146,7 +146,7 @@ A through cut frees the part (or the drop-out of an inner cut) on the last pass,
 A round bit can't cut a sharp inside corner, so a square-cornered part won't drop into an Inner cut. **Corner Relief** (Rectangle, Trapezoid, Triangle and Polygon, Inner cuts) fixes that:
 
 - **Dog-bone** runs the bit diagonally into each corner and back.
-- **T-bone** runs it straight on along one edge, so only the other wall is notched, which hides better on a visible joint: on a Rectangle along the longer edges (notches in the end walls); on a Polygon each edge runs on past its end in the cut's direction, all the way round like a pinwheel.
+- **T-bone** runs it straight on along one edge, so only the other wall is notched, which hides better on a visible joint: on a Rectangle along the longer edges (notches in the end walls), or along the Width or the Height when you pick one in **T-bone Along**; on a Polygon each edge runs on past its end in the cut's direction, all the way round like a pinwheel.
 
 Either way its edge reaches the corner, or the Corner Radius when that's smaller than the bit, and the preview shows the notches. It applies to every depth pass and the last lap of a clearing. None by default.
 

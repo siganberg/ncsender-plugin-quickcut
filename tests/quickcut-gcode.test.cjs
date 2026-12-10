@@ -2846,6 +2846,18 @@ test('T-bone corners: the bit runs on along the longer edge until it reaches the
   // Taller than wide: along the Y edges instead.
   const tall = fullDepthPoints(g.generateRectangleProgram(Object.assign({}, base, { width: 40, height: 60 })), 6);
   assert.ok(nearestTo(tall, { x: 17, y: 30 }) < 1e-3);
+  // T-bone Along picks the side whatever the size: Height on the wide one
+  // notches the long walls, Width keeps the usual, and it turns with the
+  // shape; a pocket's last lap too.
+  const alongH = fullDepthPoints(g.generateRectangleProgram(Object.assign({}, base, { tboneAlong: 'height' })), 6);
+  assert.ok(nearestTo(alongH, { x: 27, y: 20 }) < 1e-3);
+  assert.ok(nearestTo(alongH, { x: 30, y: 17 }) > 1);
+  assert.equal(g.generateRectangleProgram(Object.assign({}, base, { tboneAlong: 'width' })), prog);
+  assert.equal(g.generateRectangleProgram(Object.assign({}, base, { tboneAlong: 'auto' })), prog);
+  const turned = fullDepthPoints(g.generateRectangleProgram(Object.assign({}, base, { tboneAlong: 'height', startAngleDeg: 90 })), 6);
+  assert.ok(nearestTo(turned, { x: -20, y: 27 }) < 1e-3);
+  const pocket = fullDepthPoints(g.generateRectangleProgram(Object.assign({}, base, { tboneAlong: 'height', cutType: 'clearing' })), 6);
+  assert.ok(nearestTo(pocket, { x: 27, y: 20 }) < 1e-3);
   // Polygons and clearings reach every corner too.
   for (const sides of [3, 6]) for (const cutType of ['inner', 'clearing']) {
     const p = { diameter: 50, sides, cornerRadius: 0, cutType, origin: 'shape-center', bitDiameter: 6, depth: 6, depthOfCut: 3,

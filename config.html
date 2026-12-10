@@ -2550,6 +2550,14 @@
                     <option value="tbone">T-bone</option>
                   </select>
                 </div>
+                <div class="qc-field qc-relief-field qc-rect-inner-only qc-kind-hidden" id="qc-rect-tbone-along-field" style="display: none;">
+                  <label for="qc-rect-tbone-along">T-bone Along</label>
+                  <select class="qc-select" id="qc-rect-tbone-along" title="Which way the bit runs on at each corner. Long Side: along the longer edges, so the notches are in the end walls. Width or Height: along that side whatever the size; the preview shows where the notches go.">
+                    <option value="auto" selected>Long Side</option>
+                    <option value="width">Width</option>
+                    <option value="height">Height</option>
+                  </select>
+                </div>
               </div>
               </div>
           <div class="qc-card qc-section-card">
@@ -6626,6 +6634,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       cutDirection: $('qc-rect-direction').value,
       chamfer:      readChamferForm('rect'),
       cornerRelief: $('qc-rect-corner-relief').value,
+      tboneAlong:   $('qc-rect-tbone-along').value,
       tabs:         readTabsForm('rect'),
       origin:       $('qc-rect-origin').value,
       inset:      readInset('rect'),
@@ -10029,6 +10038,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     if (rect.cutType)               $('qc-rect-cut-type').value = rect.cutType;
     hydrateDirection('rect', rect, loaded && !!saved.rectangle);
     if (saved.rectangle)            $('qc-rect-corner-relief').value = rect.cornerRelief || 'none';
+    if (saved.rectangle)            $('qc-rect-tbone-along').value = rect.tboneAlong === 'width' || rect.tboneAlong === 'height' ? rect.tboneAlong : 'auto';
     if (rect.origin)                setOriginPickerValue('qc-rect-origin', migrateOrigin(rect.origin));
     hydrateInset('rect', rect.inset);
     if (rect.depth != null)         $('qc-rect-depth').value  = roundDisplay(mmToDisplay(rect.depth));
@@ -10332,6 +10342,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         cutType:      params.cutType,
         cutDirection: params.cutDirection,
         cornerRelief: params.cornerRelief,
+        tboneAlong:   params.tboneAlong,
         origin:       params.origin,
         inset:      insetToMm(params.inset),
         depth:        displayToMm(params.depth),
@@ -11118,6 +11129,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     });
     showRectKind(false);
     $('qc-rect-corner-relief').addEventListener('change', updateRectanglePreview);
+    $('qc-rect-tbone-along').addEventListener('change', updateRectanglePreview);
     // The side view follows the depth and the tabs.
     ['qc-rect-depth', 'qc-rect-step', 'qc-rect-tabs-height'].forEach(function(id) { $(id).addEventListener('input', updateRectanglePreview); });
     // Turning the screen moves the chamfer side view (see updateRectanglePreview).
@@ -13573,7 +13585,11 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // edge coming in, verts being in the cut's CCW order). The outline
   // follows that stadium wherever it isn't already inside the cut: past
   // the walls, and round the corner the bit leaves uncut.
-  function reliefOutline(verts, rP, rcP, style, pinwheel) {
+  function reliefOutline(verts, rP, rcP, style, pinwheel, along) {
+    // along 'width' / 'height' (Rectangle): T-bones run along that side,
+    // verts[0] to [1] being the width and [0] to [3] the height.
+    var axis = along === 'width' ? { x: verts[1].x - verts[0].x, y: verts[1].y - verts[0].y }
+      : along === 'height' ? { x: verts[3].x - verts[0].x, y: verts[3].y - verts[0].y } : null;
     var n = verts.length, paths = [], toolPath = [];
     var f = function(q) { return q.x.toFixed(2) + ',' + q.y.toFixed(2); };
     var len = function(i) { var q = verts[(i + 1) % n]; return Math.hypot(q.x - verts[i].x, q.y - verts[i].y); };
@@ -13592,7 +13608,9 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       var P = add(v, b, rP / sinA), C;
       if (style === 'tbone') {
         var la = len((i + n - 1) % n), lb = len(i);
-        var alongIn = pinwheel ? true : Math.abs(la - lb) > 1e-6 ? la > lb
+        var alongIn = pinwheel ? true
+          : axis ? Math.abs(e1.x * axis.x + e1.y * axis.y) > Math.abs(e2.x * axis.x + e2.y * axis.y)
+          : Math.abs(la - lb) > 1e-6 ? la > lb
           : Math.abs(Math.abs(e1.x) - Math.abs(e2.x)) > 1e-6 ? Math.abs(e1.x) > Math.abs(e2.x)
           : e1.x * e1.y < 0;
         var ea = alongIn ? e1 : e2;
@@ -13969,6 +13987,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     selectSeg('qc-rect-cut-type', [['outer', 'Outside'], ['inner', 'Inside'], ['clearing', 'Pocket']]);
     selectSeg('qc-rect-direction', [['climb', 'Climb'], ['conventional', 'Conventional']]);
     selectSeg('qc-rect-corner-relief', [['none', 'None'], ['dogbone', 'Dog-bone'], ['tbone', 'T-bone']]);
+    selectSeg('qc-rect-tbone-along', [['auto', 'Long Side'], ['width', 'Width'], ['height', 'Height']]);
     syncSelectSegs();
     var sideSvg = placeShapeSideFig('rect', 'rectangle');
     if (sideSvg && state.chamferMode === 'rectangle') chamferSideView(sideSvg, $('qc-rect-cut-type').value);
@@ -13989,6 +14008,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var topW = num('qc-rect-top-width', 0);
     // The other kinds: the same top view from the generator's outlines.
     var other = /^(triangle|arch|ellipse)$/.test(rectKind()) || (rectKind() === 'trapezoid' && W > 0 && H > 0 && topW > 0 && Math.abs(topW - W) > 1e-9);
+    // T-bone Along: a plain Rectangle's T-bones only.
+    $('qc-rect-tbone-along-field').classList.toggle('qc-kind-hidden', other || reliefStyle('rect', $('qc-rect-cut-type').value) !== 'tbone');
     if (other) return updateConvexTopView(svg);
     var turn = num('qc-rect-start-angle', 0);
     var cutType = $('qc-rect-cut-type').value;
@@ -14068,7 +14089,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     var rP = bitD / 2 * s;
     function outlineOf(Ti) {
       return relief && shortSide > 0
-        ? reliefOutline([Ti(x, y), Ti(x + w, y), Ti(x + w, y + h), Ti(x, y + h)], rP, cr, relief)
+        ? reliefOutline([Ti(x, y), Ti(x + w, y), Ti(x + w, y + h), Ti(x, y + h)], rP, cr, relief, false, $('qc-rect-tbone-along').value)
         : roundedRectPath(x, y, w, h, cr, Ti);
     }
     // grown by g SVG units (negative: shrunk), corners kept concentric.
@@ -17490,7 +17511,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   var HELP_FIG_CHAMFER = '<figure class="qc-help-fig"><svg viewBox="0 0 800 300" role="img" aria-label="Chamfer cross-section: a V-bit cuts the top edge of a hole already cut. Its tip goes below the chamfer, into the hole."> <defs> <marker id="qcf-a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 9 5 0 9Z" class="mk"/></marker> </defs> <path class="stock" d="M30 90H250L310 150V240H640V280H30Z"/> <path class="chamfer" d="M250 90H310V150Z"/> <line class="z0" x1="30" y1="90" x2="640" y2="90"/> <text class="acc" x="636" y="82" text-anchor="end">Z0 = top of stock</text> <text class="sub" x="70" y="200">the part</text> <text class="sub" x="440" y="228">the hole you already cut</text> <rect class="bit" x="305" y="6" width="70" height="44" rx="3"/> <path class="bit" d="M210 50H470L340 180Z"/> <line class="dim" x1="250" y1="90" x2="250" y2="64"/> <line class="dim" x1="310" y1="90" x2="310" y2="64"/> <line class="dim" x1="252" y1="70" x2="308" y2="70" marker-start="url(#qcf-a)" marker-end="url(#qcf-a)"/> <text class="txt" x="196" y="75" text-anchor="end">Chamfer Width</text> <line class="dim" x1="200" y1="70" x2="250" y2="70" stroke-dasharray="3 3"/> <line class="dim" x1="310" y1="150" x2="372" y2="150" stroke-dasharray="3 3"/> <line class="dim" x1="340" y1="180" x2="372" y2="180" stroke-dasharray="3 3"/> <line class="dim" x1="366" y1="152" x2="366" y2="178" marker-start="url(#qcf-a)" marker-end="url(#qcf-a)"/> <text class="txt" x="378" y="162">tip below the chamfer</text> <text class="sub" x="378" y="179">up to 1 mm, so the V&#8217;s side cuts</text> <path class="dim" d="M318 158A31 31 0 0 0 362 158"/> <text class="sub" x="340" y="146" text-anchor="middle">90&#176;</text> <text class="txt" x="190" y="134" text-anchor="end">Included Angle</text> <text class="sub" x="190" y="151" text-anchor="end">the whole V</text> <line class="dim" x1="196" y1="140" x2="318" y2="150" stroke-dasharray="3 3"/> <line class="dim" x1="640" y1="240" x2="668" y2="240" stroke-dasharray="3 3"/> <line class="dim" x1="662" y1="92" x2="662" y2="238" marker-start="url(#qcf-a)" marker-end="url(#qcf-a)"/> <text class="txt" x="674" y="160">Existing Depth</text> <text class="sub" x="674" y="177">blank = right</text> <text class="sub" x="674" y="194">through</text> </svg></figure>';
   var HELP_FIG_RAMP = '<figure class="qc-help-fig"><svg viewBox="0 0 640 230" role="img" aria-label="Side view: a plunge goes straight down into uncut wood; QuickCut&#8217;s ramp goes down along the path at 5 degrees or less, then back to where it began."> <defs> <marker id="qcf-b" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="badt" d="M0 0 10 5 0 10Z"/></marker> <marker id="qcf-g" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="goodt" d="M0 0 10 5 0 10Z"/></marker> </defs> <text class="txt" x="20" y="28">Plunge</text> <rect class="stock" x="20" y="70" width="280" height="110"/> <rect class="cut" x="20" y="70" width="280" height="22"/> <path class="bad" d="M80 40V112" marker-end="url(#qcf-b)"/> <path class="bad" d="M110 100 130 120M130 100 110 120"/> <text class="sub" x="20" y="204">straight down into uncut wood:</text> <text class="sub" x="20" y="221">hard on the bit and the spindle</text> <text class="txt" x="340" y="28">Ramp (QuickCut)</text> <rect class="stock" x="340" y="70" width="280" height="110"/> <rect class="cut" x="340" y="70" width="280" height="22"/> <path class="good" d="M370 92 580 114" marker-end="url(#qcf-g)"/> <path class="good" d="M580 114H378" marker-end="url(#qcf-g)"/> <text class="sub" x="586" y="60" text-anchor="end">angle drawn steeper than it is</text> <text class="sub" x="340" y="204">down along the pass&#8217;s own path at 5&#176; or</text> <text class="sub" x="340" y="221">less, then back to where it began</text> </svg></figure>';
   var HELP_DEPTH = 'Zero Z on the top of the stock: Z0 is its top surface, and <strong>Total Depth</strong> is measured down from it, in passes no deeper than <strong>Depth of Cut</strong>. To cut right through, make Total Depth a little more than the stock is thick (about 0.5&nbsp;mm, or 0.02&nbsp;in, into the wasteboard): sheet goods are seldom exactly their nominal thickness. Each pass ramps down along its own path, at 5&deg; or less, instead of plunging, and Z never comes down faster than the <strong>Plunge Rate</strong>.' + HELP_FIG_RAMP;
-  var HELP_CORNER_RELIEF = '<strong>Corner Relief</strong> (Inner cuts): a round bit leaves its own radius in every sharp inside corner, so a square-cornered part or panel won&rsquo;t drop in. <strong>Dog-bone</strong> runs the bit diagonally into each corner and back; <strong>T-bone</strong> runs it straight on along one edge, so only the other wall gets the notch, which hides better on a visible joint: on a Rectangle along the longer edges, so the notches are in the end walls; on a Polygon each edge runs on past its end in the same direction all the way round, like a pinwheel. Either way its edge reaches the corner (or the Corner Radius, when that&rsquo;s smaller than the bit), and the preview shows the notches. Other names: dogbone fillets, corner overcuts. None by default.';
+  var HELP_CORNER_RELIEF = '<strong>Corner Relief</strong> (Inner cuts): a round bit leaves its own radius in every sharp inside corner, so a square-cornered part or panel won&rsquo;t drop in. <strong>Dog-bone</strong> runs the bit diagonally into each corner and back; <strong>T-bone</strong> runs it straight on along one edge, so only the other wall gets the notch, which hides better on a visible joint: on a Rectangle along the longer edges, so the notches are in the end walls, or along the Width or the Height when you pick one in <strong>T-bone Along</strong>; on a Polygon each edge runs on past its end in the same direction all the way round, like a pinwheel. Either way its edge reaches the corner (or the Corner Radius, when that&rsquo;s smaller than the bit), and the preview shows the notches. Other names: dogbone fillets, corner overcuts. None by default.';
   var HELP_CUT_TYPES = '<strong>Cut Type:</strong> <strong>Inner (perimeter)</strong> cuts just inside the outline, for an opening of that size. <strong>Inner (clearing)</strong> removes everything inside (a pocket), stepping over by <strong>Stepover</strong> (% of the bit). <strong>Outer (part)</strong> cuts just outside, so the piece inside comes out at full size. In the preview the solid outline is the size you typed; for Inner (perimeter) and Outer a fainter dashed line a bit diameter inside or outside it marks the cut&rsquo;s other edge, so the band between them is what the bit takes. The hatch shows what the bit removes: that band on an Outer cut, the whole inside on Inner (clearing).';
   var HELP_CHAMFER = '<strong>Chamfer</strong> (the switch on its card) makes only a chamfer of the top edge of the shape you&rsquo;ve already cut, with a V-bit, in place of the cut: inside a hole&rsquo;s edge, outside a part&rsquo;s. Run the cut first, and clear the hole or slot out. The V-bit is the Tool card&rsquo;s bit: with a tool changer, a V-bit in the spindle (or picked in the Bit Diameter menu) turns Chamfer on, any other bit off, and fills the <strong>Included Angle</strong> (the whole V: 90 for a bit that is 45&deg; a side) from the tool table or the tool&rsquo;s name. <strong>Chamfer Width</strong> is across the top, as in Fusion 360; at 90&deg; it&rsquo;s the C on a drawing (C1 = 1&nbsp;&times;&nbsp;45&deg;), up to 90% of the V-bit&rsquo;s radius. <strong>Existing Depth</strong> is how deep the cut you already made goes (blank: right through), and <strong>Cut Bit</strong> the bit it was made with: a pocket&rsquo;s inside corners are as round as that bit, and the chamfer follows them; around a part it&rsquo;s the slot&rsquo;s width. The tip goes up to 1&nbsp;mm (0.04&nbsp;in) below the chamfer, into that cut, clear of its bottom, so the V&rsquo;s side does the cutting rather than its weak tip; the note under the card gives the deepest Z. Total Depth and the tabs belong to the cut, so they&rsquo;re hidden while chamfering; the chamfer has its own <strong>Depth of Cut</strong>, each pass taking about as much as the last. Corners the Corner Radius doesn&rsquo;t round (a star&rsquo;s points, an arch&rsquo;s top) are rounded in the chamfer as the Cut Bit rounded them.' + HELP_FIG_CHAMFER;
   var HELP_TABS = '<strong>Holding Tabs</strong> (Inner perimeter and Outer only) leave small bridges on the last passes so the part, or the drop-out, can&rsquo;t come loose. <strong>Tab Width</strong> is measured at the part; <strong>Tab Height</strong> is how much is left standing.';
@@ -18972,7 +18993,16 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       return (style === 'dogbone' || style === 'tbone') && (cut === 'inner' || cut === 'clearing') &&
         Math.max(0, params.cornerRadius || 0) < (params.bitDiameter || 0) / 2 ? style : null;
     }
-    function cornerReliefSegments(segs, style, toolRadius, cornerRadius, pinwheel) {
+    // The way a Rectangle's T-bones run when params.tboneAlong says:
+    // along its Width or its Height, turned with the shape. Else null,
+    // and they run along the longer edge.
+    function tboneAxis(params, rotationDeg) {
+      var along = params.tboneAlong;
+      if (along !== 'width' && along !== 'height') return null;
+      var a = ((rotationDeg || 0) + (along === 'height' ? 90 : 0)) * Math.PI / 180;
+      return { x: Math.cos(a), y: Math.sin(a) };
+    }
+    function cornerReliefSegments(segs, style, toolRadius, cornerRadius, pinwheel, axis) {
       var reach = toolRadius - Math.max(0, cornerRadius || 0);
       var n = segs.length, out = [];
       function dir(s) { return { x: (s.x1 - s.x0) / s.len, y: (s.y1 - s.y0) / s.len }; }
@@ -19002,7 +19032,9 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
           var la = edgeLen(i), lb = edgeLen((i + 1) % n);
           // Longer edge; then the more horizontal; then the one sloping up to
           // the right, so the choice doesn't depend on the lap's direction.
-          var alongIn = pinwheel ? true : Math.abs(la - lb) > 1e-9 ? la > lb
+          var alongIn = pinwheel ? true
+          : axis ? Math.abs(u.x * axis.x + u.y * axis.y) > Math.abs(v.x * axis.x + v.y * axis.y)
+          : Math.abs(la - lb) > 1e-9 ? la > lb
             : Math.abs(Math.abs(u.x) - Math.abs(v.x)) > 1e-9 ? Math.abs(u.x) > Math.abs(v.x)
             : u.x * u.y > 0;
           d = reach * cosHalf / sinHalf;
@@ -19472,7 +19504,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
 
       var tabs = tabSettings(params);
       var bones = cornerRelief(params) && geom.cornerR <= 0
-        ? cornerReliefSegments(rectangleSegments(geom), cornerRelief(params), geom.toolRadius, params.cornerRadius) : null;
+        ? cornerReliefSegments(rectangleSegments(geom), cornerRelief(params), geom.toolRadius, params.cornerRadius, false, tboneAxis(params, geom.rotationDeg)) : null;
       var segs = tabs ? (bones || rectangleSegments(geom)) : null;
       var intervals = tabs ? tabIntervals(segs, tabs, params.bitDiameter) : [];
       var tabTop = intervals.length ? depth - tabs.height : null;
@@ -19637,7 +19669,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
           for (var i = 0; i < levels.length; i++) {
             var lvl = levels[i];
             if (i === levels.length - 1 && cornerRelief(params) && lvl.cornerR <= 0) {
-              emitSegmentLap(lines, lapWay(cornerReliefSegments(rectangleSegments(lvl), cornerRelief(params), base.toolRadius, params.cornerRadius), cw), feedRate);
+              emitSegmentLap(lines, lapWay(cornerReliefSegments(rectangleSegments(lvl), cornerRelief(params), base.toolRadius, params.cornerRadius, false, tboneAxis(params, base.rotationDeg)), cw), feedRate);
             } else if (cw) {
               emitSegmentLap(lines, lapWay(rectangleSegments(lvl), cw), feedRate);
             } else {
