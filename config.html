@@ -14545,8 +14545,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     var sized = W > 0 && H > 0, Wm = sized ? W : 50, Hm = sized ? H : 30;
     var copies = sized ? gen.computePatternPositions(params.pattern) : [{ x: 0, y: 0, rotDeg: 0 }];
     var rectConcentric = sized ? concentricOutlines('rect', params, function(q, d) { return rectangleOutline(gen, q.width, q.height, q.cornerRadius, d); }, turn) : null;
-    var total = copies.length;
-    if (total > RECT_PREVIEW_MAX) copies = copies.slice(0, 1);
+    var total = copies.length, firstOnly = firstCopyOnly(total, svg);
+    if (firstOnly) copies = copies.slice(0, 1);
     var p0 = copies[0];
     var bitD = Math.max(0, num('qc-bit', 0)), edgeDir = bitEdgeDir(cutType);
     // The bit, its band and path are drawn to scale with the part (a small
@@ -14831,12 +14831,13 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     try { if (copies.length > 1) patternViewDims('rect', params, { x: 0, y: 0 }, V); } finally { dimLaneSpecs = null; }
     // The pattern's overlaps, radius circle and overall size (bigPatternExtras).
     var exOrigin = sized ? gen.shapeOriginOffset('rectangle', params) : null;
+    var oRect = exOrigin ? V(exOrigin) : null, originOff = !!oRect && originOffView(firstOnly, oRect, sxA, syA, sxB, syB);
     var ex = !chf && total > 1 && exOrigin ? bigPatternExtras('rect', function(p) { return V({ x: exOrigin.x + p.x, y: exOrigin.y + p.y }); }, s, 'qc-rect-big') : null;
     var capText = (total > 1 ? total + ' copies' + (ex && ex.size ? ' (' + ex.size + ')' : '') + ' · ' : '') + (sized ? roundDisplay(W) + ' × ' + roundDisplay(H) + ' ' + u : '') +
       (chf ? ' · ' + roundDisplay(Math.max(0, num('qc-chamfer-width', 0))) + ' ' + u + ' chamfer'
         : ' · ' + { outer: 'outside cut', inner: 'inside cut', clearing: 'pocket' }[cutType]) +
       ((rectConcentric || []).length ? ' · ' + rectConcentric.length + (rectConcentric.length === 1 ? ' concentric copy' : ' concentric copies') : '') +
-      (total > RECT_PREVIEW_MAX ? ' · first copy shown' : '');
+      (firstOnly ? firstCopyNote(total, originOff) : '');
     var cap = '<text class="qc-shp-cap" x="' + F((sxA + sxB) / 2) + '" y="' + F(syB + 5.5) + '" text-anchor="middle">' + capText + '</text>';
 
     // Corners in the generator's order (front-left, front-right,
@@ -14864,7 +14865,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     svg.setAttribute('viewBox', [sxA - 3, syA - 3, sxB - sxA + 6, syB - syA + 13].map(function(v) { return v.toFixed(2); }).join(' '));
     fitShapeCaption(svg, sxB - sxA + 5);
     setDims(svg, lanes, { text: 'qc-shp-dimtext', line: 'qc-shp-dim', cap: '.qc-shp-cap',
-      origin: sized ? V(gen.shapeOriginOffset('rectangle', params)) : null,
+      origin: sized && !originOff ? oRect : null,
       pts: [].concat.apply([], copies.map(function(q, i) {
         return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function(k) { return V(mpt(i, k[0] * (Wm / 2 + reach), k[1] * (Hm / 2 + reach))); });
       })),
@@ -14893,7 +14894,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     // a small Inset or corner radius there is also shown magnified.
     function rectOriginCross() {
       originZoomFrames.rect = null;
-      if (!sized) return '';
+      if (!sized || originOff) return '';
       var o = gen.shapeOriginOffset('rectangle', params), q = V(o);
       var z = previewIsBig(svg) ? detailZoom('rect', fit, cr) : 0;
       var pts = [[x, y], [x + w / 2, y], [x + w, y], [x + w, y + h / 2], [x + w, y + h], [x + w / 2, y + h], [x, y + h], [x, y + h / 2]]
@@ -14931,8 +14932,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   //   caption, origin (X0 Y0 about the first copy's center, mm)
   function topView(svg, sh) {
     var F = function(v) { return v.toFixed(2); };
-    var cutType = sh.cutType, copies = sh.copies, total = copies.length, turn = sh.turn || 0;
-    if (total > RECT_PREVIEW_MAX) copies = copies.slice(0, 1);
+    var cutType = sh.cutType, copies = sh.copies, total = copies.length, turn = sh.turn || 0, firstOnly = firstCopyOnly(total, svg);
+    if (firstOnly) copies = copies.slice(0, 1);
     var p0 = copies[0], b = sh.box, Wb = b.x1 - b.x0, Hb = b.y1 - b.y0, CR = sh.CR, relief = sh.relief;
     var bitD = Math.max(0, num('qc-bit', 0)), edgeDir = bitEdgeDir(cutType);
     var bitV = bitD;
@@ -15165,12 +15166,13 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     dims += pend.map(function(e) { return extSvg(e[0], e[1]); }).join('');
     dimLaneSpecs = lanes;
     try { if (copies.length > 1) patternViewDims(sh.prefix, sh.params, { x: 0, y: 0 }, V); } finally { dimLaneSpecs = null; }
+    var oq = V(sh.origin), originOff = originOffView(firstOnly, oq, sxA, syA, sxB, syB);
     var kind = chf ? roundDisplay(Math.max(0, num('qc-chamfer-width', 0))) + ' ' + u + ' chamfer' : { outer: 'outside cut', inner: 'inside cut', clearing: 'pocket', center: 'center line' }[cutType];
     // The pattern's overlaps, radius circle and overall size (bigPatternExtras).
     var ex = !chf && total > 1 ? bigPatternExtras(sh.prefix, function(p) { return V({ x: sh.origin.x + p.x, y: sh.origin.y + p.y }); }, s, 'qc-' + id) : null;
     var capText = (total > 1 ? total + ' copies' + (ex && ex.size ? ' (' + ex.size + ')' : '') + ' · ' : '') + sh.caption + (kind ? ' · ' + kind : '') +
       ((sh.concentric || []).length ? ' · ' + sh.concentric.length + (sh.concentric.length === 1 ? ' concentric copy' : ' concentric copies') : '') +
-      (total > RECT_PREVIEW_MAX ? ' · first copy shown' : '');
+      (firstOnly ? firstCopyNote(total, originOff) : '');
     var cap = '<text class="qc-shp-cap" x="' + F((sxA + sxB) / 2) + '" y="' + F(syB + 5.5) + '" text-anchor="middle">' + capText + '</text>';
     sh.nodes(c);
 
@@ -15196,20 +15198,19 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     // X0 Y0 about the first copy's center. Enlarged, a small Inset or corner
     // radius there is also shown magnified.
     originZoomFrames[sh.prefix] = null;
-    var oq = V(sh.origin);
     var z = previewIsBig(svg) ? detailZoom(sh.prefix, s, CR * s) : 0;
     var zpts = [[b.x0, b.y1], [(b.x0 + b.x1) / 2, b.y1], [b.x1, b.y1], [b.x1, (b.y0 + b.y1) / 2], [b.x1, b.y0], [(b.x0 + b.x1) / 2, b.y0], [b.x0, b.y0], [b.x0, (b.y0 + b.y1) / 2]]
       .map(function(p) { var t = L(T, p[0], p[1]); return [t.x, t.y]; });
     dimLaneSpecs = lanes;
     var origin;
-    try { origin = figAxes(oq.x, oq.y) + insetMarks(sh.prefix, oq.x, oq.y, s); } finally { dimLaneSpecs = null; }
-    origin += z ? originZoom(sh.prefix, oq.x, oq.y, bitEdge(edgeD, cutType) + '<path class="qc-shape-fill" d="' + outline + '"/>' + ideal, zpts, z, sh.prefix, s) : '';
+    try { origin = originOff ? '' : figAxes(oq.x, oq.y) + insetMarks(sh.prefix, oq.x, oq.y, s); } finally { dimLaneSpecs = null; }
+    origin += z && !originOff ? originZoom(sh.prefix, oq.x, oq.y, bitEdge(edgeD, cutType) + '<path class="qc-shape-fill" d="' + outline + '"/>' + ideal, zpts, z, sh.prefix, s) : '';
     var over = sh.overlay ? copies.map(function(q, i) { return sh.overlay(c, Tc(i)); }).join('') : '';
     svg.innerHTML = shapePreviewDefs('qc-' + sh.prefix) + defs + waste +
       (chf ? '' : parts + concentricSvg + over + ideal + ($('qc-' + sh.prefix + '-tabs-enable') ? sh.tabs(c).map(function(segs) { return tabMarks(sh.prefix, segs, segs.real); }).join('') : '')) + (ex ? ex.svg : '') + dims + cap + bit + origin;
     svg.setAttribute('viewBox', [sxA - 3, syA - 3, sxB - sxA + 6, syB - syA + 13].map(function(v) { return v.toFixed(2); }).join(' '));
     fitShapeCaption(svg, sxB - sxA + 5);
-    setDims(svg, lanes, { text: 'qc-shp-dimtext', line: 'qc-shp-dim', origin: oq, cap: '.qc-shp-cap',
+    setDims(svg, lanes, { text: 'qc-shp-dimtext', line: 'qc-shp-dim', origin: originOff ? null : oq, cap: '.qc-shp-cap',
       pts: [].concat.apply([], copies.map(function(q, i) {
         return [[bb.x0 - reach, bb.y0 - reach], [bb.x1 + reach, bb.y0 - reach], [bb.x1 + reach, bb.y1 + reach], [bb.x0 - reach, bb.y1 + reach]]
           .map(function(k) { return V(mpt(i, k[0], k[1])); });
@@ -16735,6 +16736,25 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   var DRILL_PREVIEW_MAX = 2500;
   // Past this many copies the Rectangle's top view shows the first one only.
   var RECT_PREVIEW_MAX = 400;
+  // Enlarged, the whole pattern is drawn up to this many copies (as many as the
+  // SVG stays quick with); past it, or small, the first copy only.
+  var FULL_PREVIEW_MAX = 2500;
+  function firstCopyOnly(total, svg) {
+    return total > RECT_PREVIEW_MAX && !(total <= FULL_PREVIEW_MAX && previewIsBig(svg));
+  }
+  function firstCopyNote(total, originOff) {
+    return ' · first copy shown' + (total <= FULL_PREVIEW_MAX ? ', enlarge for all' : originOff ? ', X0 Y0 off view' : '');
+  }
+  // With only the first copy drawn, X0 Y0 is where the whole
+  // pattern puts it (often the pattern's middle: 24 in off, for 48 x 48 copies
+  // an inch apart). Off the drawing like that it is left out (no crosshair, no
+  // lane kept clear of it, no offsets measured to it), or the dimensions would
+  // run out past it and the view shrink the one copy to a speck. (q: X0 Y0 in
+  // view units; the box: the stock round what is drawn.)
+  function originOffView(firstOnly, q, x0, y0, x1, y1) {
+    var m = 14;
+    return firstOnly && !(q.x >= x0 - m && q.x <= x1 + m && q.y >= y0 - m && q.y <= y1 + m);
+  }
   function updateDrillPreview() {
     // Drawn when Drill is in view (switchTab draws it on the way in).
     if (!$('qc-drl-preview') || !$('qc-drl-preview').closest('.qc-content.active')) return;
