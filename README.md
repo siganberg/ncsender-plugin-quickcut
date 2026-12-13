@@ -269,7 +269,7 @@ The moves are written out in full rather than as G81/G83 canned cycles, which pl
 
 **Cutter** is a cold-saw-style parting cut: one line **Target Size** in from the chosen edge (the bit radius is allowed for), so what you keep is that size. Tap an edge in the preview to choose it; X0 Y0 is on that edge. Multiple depth passes keep the load on the bit down; **Both Ways** alternates them to save the trip back.
 
-**Corner** (Corner Radius) rounds one square corner of the stock to **Radius**, like one corner of a rounded rectangle. Zero X and Y on that corner (pick it with the buttons or tap it in the top view) and Z on top of the stock; the stock runs away from it. The bit goes round in arcs about the radius's center, starting at the corner and working in by **Stepover** (% of the bit) until the last pass leaves the radius, tangent to both edges. Every pass starts and ends beside the stock, so each plunge is in the air, and the depth passes repeat that down to **Total Depth**. **Conventional**, **Climb** or **Both Ways** (passes alternate, each starting where the last ended); tap the arc in the top view to switch.
+**Corner** (Corner Radius) rounds one square corner of the stock to **Radius**, like one corner of a rounded rectangle. Zero X and Y on that corner (pick it with the buttons or tap it in the top view) and Z on top of the stock; the stock runs away from it. Like an Arc Slot's center line, each depth pass is one arc about the radius's center, with the bit's edge **Finish Pass** outside the radius, so the corner's waste comes off as a loose offcut on the last one (it's small, but keep clear). Then one slim pass at full depth takes the Finish Pass off, tangent to both edges, for a clean edge (0: no finishing pass). Every arc starts and ends beside the stock, so each plunge is in the air. **Conventional**, **Climb** or **Both Ways** (passes alternate, each starting where the last ended); tap the arc in the top view to switch.
 
 ## Recipes
 
@@ -279,7 +279,7 @@ A groove 10 mm in from the edges of a 300 × 200 board: zero X/Y on the board's 
 
 ### Round a stock corner
 
-Use **Corner**: zero X/Y on the corner, pick it, and type the **Radius**. It clears the corner in as many passes as Stepover needs.
+Use **Corner**: zero X/Y on the corner, pick it, and type the **Radius**. It cuts one arc per depth pass and a finishing pass at full depth.
 
 The older way, one pass with no clearing: zero X/Y on the corner. Then a Slot: Arc, **Radius** = corner radius + bit radius, **Start Angle** facing the corner (front-left 180, front-right 270, back-right 0, back-left 90), **Sweep** 90, **Center line**, that corner as the Origin, and **Inset** = minus the bit diameter. The bit's centre runs a bit radius outside the finished edge, starting and ending a bit radius outside the two stock edges, level with the tangent points, so the round blends into them. E.g. a 10 mm round with a 6 mm bit: Radius 13, Inset −6. (The Origin box includes the bit's own width on a Center line cut, which is why the inset is a whole bit diameter.)
 

@@ -1,7 +1,10 @@
 // Corner Radius: one rounded corner of the stock, a rounded rectangle's
-// corner arc alone. The programs are read back and the bit's path checked:
-// the waste between the arc and the corner is all cut, the kept part never
-// touched, every plunge is beside the stock, and the direction is right.
+// corner arc alone: one arc per depth pass (an Arc Slot's center line,
+// Finish Pass outside the radius) and a finishing arc at full depth. The
+// programs are read back and the bit's path checked: the slot runs edge to
+// edge so the corner comes off, the part is never touched, the last pass
+// leaves the radius, every plunge is beside the stock, and the direction
+// is right.
 const test = require('node:test');
 const assert = require('node:assert');
 const { makeQuickCutGenerator } = require('../lib/quickcut-gcode.cjs');
@@ -9,7 +12,7 @@ const { makeQuickCutGenerator } = require('../lib/quickcut-gcode.cjs');
 const CORNERS = ['front-left', 'front-right', 'back-left', 'back-right'];
 
 function params(over) {
-  return Object.assign({ radius: 20, bitDiameter: 6.35, stepoverPct: 40, corner: 'front-left',
+  return Object.assign({ radius: 20, bitDiameter: 6.35, finishAllowance: 0.3, corner: 'front-left',
     cutDirection: 'conventional', depth: 6, depthOfCut: 3, feedRate: 1500, plungeFeedRate: 400,
     spindleRpm: 18000 }, over);
 }
@@ -56,58 +59,67 @@ for (const imperial of [false, true]) {
   const k = imperial ? 1 / 25.4 : 1;
   const gen = makeQuickCutGenerator(imperial);
   for (const corner of CORNERS) for (const dir of ['conventional', 'climb', 'both'])
-  for (const [radius, bit, stepover] of [[20, 6.35, 40], [3, 6.35, 40], [50, 3.175, 25], [10, 12.7, 90]]) {
-    test(`corner ${corner} ${dir} R${radius} bit ${bit} ${stepover}% ${imperial ? 'in' : 'mm'}`, function() {
-      const p = params({ corner, cutDirection: dir, radius: radius * k, bitDiameter: bit * k, stepoverPct: stepover,
-        depth: 6 * k, depthOfCut: 3 * k });
+  for (const [radius, bit, fin] of [[20, 6.35, 0.3], [3, 6.35, 0.3], [50, 3.175, 0], [10, 12.7, 1]]) {
+    test(`corner ${corner} ${dir} R${radius} bit ${bit} finish ${fin} ${imperial ? 'in' : 'mm'}`, function() {
+      const p = params({ corner, cutDirection: dir, radius: radius * k, bitDiameter: bit * k, finishAllowance: fin * k,
+        depth: 6 * k, depthOfCut: 2.5 * k });
       const g = gen.generateCornerProgram(p);
       const ms = moves(g);
-      const R = radius * k, r = bit * k / 2;
+      const R = radius * k, r = bit * k / 2, F = fin * k;
       const sx = /right/.test(corner) ? -1 : 1, sy = /back/.test(corner) ? -1 : 1;
       // In the +X +Y frame: the stock is u >= 0, v >= 0.
       const toUV = (pt) => [sx * pt[0], sy * pt[1]];
       const tol = imperial ? 1e-4 : 2e-3;
-      // Every arc is about the corner arc's center.
-      ms.filter((m) => m.g === 2 || m.g === 3).forEach(function(m) {
+      const arcs = ms.filter((m) => m.g === 2 || m.g === 3);
+      // One arc per depth pass, and the finishing arc.
+      assert.strictEqual(arcs.length, 3 + (F > 0 ? 1 : 0));
+      arcs.forEach(function(m, n) {
         assert.ok(Math.abs(m.x0 + m.i - sx * R) < tol && Math.abs(m.y0 + m.j - sy * R) < tol, 'arc center');
+        const want = F > 0 && n === arcs.length - 1 ? R + r : R + r + F;
+        assert.ok(Math.abs(Math.hypot(m.i, m.j) - want) < tol, `arc ${n} radius ${Math.hypot(m.i, m.j)} not ${want}`);
       });
-      // Arcs: conventional is counterclockwise about the center (G3), climb G2,
+      // Depth passes at 2.5, 5, 6; the finishing arc at full depth.
+      assert.deepStrictEqual(arcs.map((m) => +(-m.z / k).toFixed(1)), [2.5, 5, 6].concat(F > 0 ? [6] : []));
+      // Conventional is counterclockwise about the center (G3), climb G2,
       // Both Ways alternates starting conventional.
-      const arcs = ms.filter((m) => m.g === 2 || m.g === 3).map((m) => m.g);
-      if (dir === 'conventional') assert.ok(arcs.every((a) => a === 3));
-      if (dir === 'climb') assert.ok(arcs.every((a) => a === 2));
-      if (dir === 'both') arcs.forEach((a, n) => assert.strictEqual(a, n % 2 ? 2 : 3));
+      const gs = arcs.map((m) => m.g);
+      if (dir === 'conventional') assert.ok(gs.every((a) => a === 3));
+      if (dir === 'climb') assert.ok(gs.every((a) => a === 2));
+      if (dir === 'both') gs.forEach((a, n) => assert.strictEqual(a, n % 2 ? 2 : 3));
       // Every plunge (Z going down at a feed) is beside the stock.
       ms.filter((m) => m.g === 1 && m.z < m.z0 - 1e-9).forEach(function(m) {
         const [u, v] = toUV([m.x, m.y]);
         assert.ok(u + r <= tol || v + r <= tol, `plunge at ${m.x}, ${m.y} touches the stock`);
       });
-      // No move below Z0 crosses the stock unless it's an arc about the center.
+      // No straight feed below Z0 crosses the stock.
       ms.filter((m) => m.g === 1 && m.z < 0 && m.z0 < 0 && (m.x !== m.x0 || m.y !== m.y0)).forEach(function(m) {
         for (let t = 0; t <= 1; t += 0.05) {
           const [u, v] = toUV([m.x0 + (m.x - m.x0) * t, m.y0 + (m.y - m.y0) * t]);
           assert.ok(u + r <= tol || v + r <= tol, 'a straight feed below Z0 runs into the stock');
         }
       });
-      // At each depth: the waste is all cut, the part never touched.
-      const zs = [...new Set(ms.filter((m) => m.g !== 0 && m.z < 0).map((m) => m.z))];
-      assert.deepStrictEqual(zs.sort((a, b) => b - a).map((z) => +z.toFixed(3)), [-3 * k, -6 * k].map((z) => +z.toFixed(3)));
+      const zs = [...new Set(arcs.map((m) => m.z))];
       zs.forEach(function(z) {
         const pts = pathAt(ms, z).map(toUV);
         const near = (u, v) => pts.reduce((best, q) => Math.min(best, Math.hypot(q[0] - u, q[1] - v)), Infinity);
-        const step = R / 25;
-        for (let u = step / 2; u < R; u += step) for (let v = step / 2; v < R; v += step) {
-          const d = Math.hypot(u - R, v - R);
-          if (d > R + step / 2) assert.ok(near(u, v) <= r + tol, `waste at ${u.toFixed(3)}, ${v.toFixed(3)} left`);
-        }
+        // The part (inside the radius) is never cut into.
         for (let a = 0; a <= 90; a += 3) {
           const t = a * Math.PI / 180, u = R - (R - tol * 4) * Math.cos(t), v = R - (R - tol * 4) * Math.sin(t);
           assert.ok(near(u, v) >= r - tol, 'the part is cut into');
         }
-        // The last pass leaves the arc exactly: its edge reaches R from the center.
-        const min = pts.reduce((m, q) => Math.min(m, Math.hypot(q[0] - R, q[1] - R)), Infinity);
-        assert.ok(Math.abs(min - (R + r)) < tol * 2, 'last pass at R + bit radius');
+        // The slot runs from edge to edge just outside what's left: the
+        // corner comes off. Points inside the stock at R + Finish + a little.
+        const ring = R + F + Math.min(r, 0.05 * k);
+        for (let a = 0; a <= 90; a += 1) {
+          const t = a * Math.PI / 180, u = R - ring * Math.cos(t), v = R - ring * Math.sin(t);
+          if (u < 0 || v < 0) continue;
+          assert.ok(near(u, v) <= r + tol, `slot misses ${u.toFixed(3)}, ${v.toFixed(3)} at Z${z}`);
+        }
       });
+      // At full depth the edge is left on the radius.
+      const full = pathAt(ms, arcs[arcs.length - 1].z).map(toUV);
+      const min = full.reduce((m, q) => Math.min(m, Math.hypot(q[0] - R, q[1] - R)), Infinity);
+      assert.ok(Math.abs(min - (R + r)) < tol * 2, 'last pass at R + bit radius');
       assert.ok(!/WARNING/.test(g));
     });
   }
@@ -115,20 +127,9 @@ for (const imperial of [false, true]) {
 
 test('corner radius refuses what it cannot cut', function() {
   const gen = makeQuickCutGenerator(false);
-  [{ radius: 0 }, { bitDiameter: 0 }, { depth: 0 }, { depthOfCut: 0 }].forEach(function(o) {
+  [{ radius: 0 }, { bitDiameter: 0 }, { depth: 0 }, { depthOfCut: 0 }, { finishAllowance: 3.175 }].forEach(function(o) {
     const g = gen.generateCornerProgram(params(o));
     assert.match(g, /WARNING: invalid parameters/);
     assert.ok(!/G[23] /.test(g));
   });
-});
-
-test('corner radius passes: each takes at most a stepover', function() {
-  const gen = makeQuickCutGenerator(false);
-  const plan = gen.cornerRadiusPlan(params({ radius: 50, bitDiameter: 6, stepoverPct: 40 }));
-  const step = 6 * 0.4, waste = 50 * Math.SQRT2 - 50;
-  assert.strictEqual(plan.rings.length, Math.ceil(waste / step));
-  // From the corner in: the first inner edge within a step of the corner.
-  assert.ok(50 * Math.SQRT2 - (plan.rings[0] - 3) <= step + 1e-9);
-  for (let n = 1; n < plan.rings.length; n++) assert.ok(plan.rings[n - 1] - plan.rings[n] <= step + 1e-9);
-  assert.ok(Math.abs(plan.rings[plan.rings.length - 1] - 53) < 1e-9);
 });
