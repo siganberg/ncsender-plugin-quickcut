@@ -1841,6 +1841,9 @@
   .qc-cut-fig .qc-side-hit:hover { stroke: color-mix(in srgb, var(--color-accent) 20%, transparent); }
   .qc-cut-fig .qc-side-active { stroke: none; }
   .qc-cut-fig .qc-feed-hit { stroke: transparent; stroke-width: 16; cursor: pointer; }
+  .qc-cut-fig .qc-corner-hit { fill: transparent; stroke: none; cursor: pointer; }
+  .qc-cut-fig .qc-corner-hit:hover { fill: color-mix(in srgb, var(--color-accent) 20%, transparent); }
+  .qc-cut-fig circle.qc-side-active { stroke: var(--color-accent); stroke-width: 3; }
   .qc-fig-spin { animation: qc-fig-spin 0.5s linear infinite; transform-box: fill-box; transform-origin: center; }
   @keyframes qc-fig-spin { to { transform: rotate(360deg); } }
   .qc-fig-a-tool { animation: qc-fig-tool 7s ease-in-out infinite; }
@@ -2260,6 +2263,10 @@
         <button type="button" class="qc-nav-btn" data-tab="cutter">
           <span class="qc-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="1"/><line x1="15" y1="4" x2="15" y2="20" stroke-dasharray="2 2"/></svg></span>
           <span class="qc-nav-label">Cutter</span>
+        </button>
+        <button type="button" class="qc-nav-btn" data-tab="corner">
+          <span class="qc-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11a7 7 0 0 1 7-7h9"/><path d="M4 4h4M4 4v4" stroke-dasharray="1.5 2"/></svg></span>
+          <span class="qc-nav-label">Corner</span>
         </button>
         <button type="button" class="qc-nav-btn" id="qc-nav-chamfer">
           <span class="qc-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h5l4 6 4-6h5"/><path d="M10 15h4v6h-4z"/></svg></span>
@@ -4082,6 +4089,74 @@
       </div>
     </section>
 
+    <section class="qc-content" data-view="corner">
+      <header class="qc-panel-header">
+        <div class="qc-panel-title-row">
+          <h2 class="qc-panel-title">Corner Radius</h2>
+          <p class="qc-panel-sub">Round one square corner of the stock to a radius.</p>
+        </div>
+      </header>
+
+      <div class="qc-panel qc-cut-panel">
+        <form id="qc-cor-form" onsubmit="return false">
+          <div class="qc-cut-layout">
+            <div class="qc-cut-side">
+              <div class="qc-card qc-section-card">
+                <h3 class="qc-card-title">Corner</h3>
+                <div class="qc-field">
+                  <label for="qc-cor-corner">XY zero corner</label>
+                  <select class="qc-select" id="qc-cor-corner" title="The corner of the stock to round, where X0 Y0 is zeroed. The stock runs away from it. Or click a corner in the top view.">
+                    <option value="front-left" selected>Front Left</option>
+                    <option value="front-right">Front Right</option>
+                    <option value="back-left">Back Left</option>
+                    <option value="back-right">Back Right</option>
+                  </select>
+                </div>
+                <div class="qc-row-2">
+                  <div class="qc-field">
+                    <label for="qc-cor-radius">Radius</label>
+                    <input class="qc-input" type="text" autocomplete="off" spellcheck="false" data-unit="length" id="qc-cor-radius" min="0.001" step="0.01" value="20" required title="Radius of the rounded corner. The arc is tangent to both edges, this far from the corner along each.">
+                  </div>
+                  <div class="qc-field">
+                    <label for="qc-cor-depth">Total Depth</label>
+                    <input class="qc-input" type="text" autocomplete="off" spellcheck="false" data-unit="length" id="qc-cor-depth" min="0.001" step="0.01" value="5" required title="How far below Z0 the cut goes. Go slightly past the stock's thickness to round it all the way down.">
+                  </div>
+                </div>
+                <div class="qc-row-2">
+                  <div class="qc-field">
+                    <label for="qc-cor-stepover">Stepover (%)</label>
+                    <input class="qc-input" type="number" id="qc-cor-stepover" min="1" max="90" step="1" value="40" title="How much of the corner each pass around takes, as a % of the bit diameter. Passes start at the corner and work in to the radius.">
+                  </div>
+                  <div class="qc-field">
+                    <label for="qc-cor-step">Depth of Cut</label>
+                    <input class="qc-input" type="text" autocomplete="off" spellcheck="false" data-unit="length" id="qc-cor-step" min="0.001" step="0.01" value="5" required title="How deep each pass goes. Passes repeat until Total Depth is reached.">
+                  </div>
+                </div>
+                <div class="qc-field">
+                  <label for="qc-cor-direction">Cut Direction</label>
+                  <select class="qc-select" id="qc-cor-direction" title="For the rounded edge. Conventional: each tooth's chip starts thin; gentler on lighter machines. Climb: chips start thick; can leave a cleaner edge. Both Ways: passes alternate, saving the trip back. Tap the arc in the top view to switch.">
+                    <option value="conventional" selected>Conventional</option>
+                    <option value="climb">Climb</option>
+                    <option value="both">Both Ways</option>
+                  </select>
+                </div>
+              </div>
+              <div class="qc-cut-fig qc-cut-fig--side"><svg id="qc-cor-side" viewBox="0 -62 300 362" role="img" aria-label="Side view: the depth passes"></svg></div>
+            </div>
+            <div class="qc-cut-stage">
+              <div class="qc-cut-figs">
+                <div class="qc-cut-fig"><svg id="qc-cor-preview" viewBox="0 0 440 300" role="img" aria-label="Top view of the corner. Click a corner to put XY zero on it."></svg></div>
+              </div>
+              <p class="qc-mode-hint" id="qc-cor-hint"></p>
+            </div>
+          </div>
+        </form>
+      </div>
+      <div class="qc-panel-footer">
+        <button type="button" class="qc-primary-btn" id="qc-cor-generate">Generate</button>
+      </div>
+    </section>
+
     <!-- Measure pattern angle: no sidebar button; opened only from a
          pattern's "Measure" link. Measures the angle from the work origin
          to a second point (typed, or grabbed from the machine) and hands
@@ -4255,7 +4330,7 @@
     // The work offset in use (machine mm) when homed, for the travel check.
     wco: null
   };
-  var TOOL_SHAPES = ['rectangle', 'circle', 'planer', 'jointer', 'cutter', 'polygon', 'slot', 'keyhole', 'drill'];
+  var TOOL_SHAPES = ['rectangle', 'circle', 'planer', 'jointer', 'cutter', 'corner', 'polygon', 'slot', 'keyhole', 'drill'];
 
   // The reads the dialog opens with, started together as init starts and
   // shared while it opens (readJson), not one after another.
@@ -4445,6 +4520,7 @@
     wirePlanerForm();
     wireJointerForm();
     wireCutterForm();
+    wireCornerForm();
     wirePolygonForm();
     wireSlotForm();
     wireShapeSizeRecheck();
@@ -4534,6 +4610,7 @@
     // Cutter and Circle too: a Chamfer drawing left on them (another Edge
     // picked on the Chamfer tab) goes.
     if (target === 'cutter') updateCutterPreview();
+    if (target === 'corner') updateCornerPreview();
     if (target === 'circle') updateCirclePreview();
     if (target === 'rectangle') updateRectanglePreview();
     if (target === 'polygon') updatePolygonPreview();
@@ -5205,6 +5282,11 @@
         'qc-cut-length':    { min: 0.004, max: 200, label: 'Cutting Length' },
         'qc-cut-depth':     { min: 0.001, max: 20,  label: 'Total Depth' },
         'qc-cut-step':      { min: 0.001, max: 20,  label: 'Depth of Cut' },
+        // Corner Radius
+        'qc-cor-radius':    { min: 0.004, max: 200, label: 'Radius' },
+        'qc-cor-depth':     { min: 0.001, max: 20,  label: 'Total Depth' },
+        'qc-cor-step':      { min: 0.001, max: 20,  label: 'Depth of Cut' },
+        'qc-cor-stepover':  { min: 1,     max: 90,  label: 'Stepover', integer: true },
         // Polygon
         'qc-poly-sides':    { min: 3,     max: 12,  label: 'Sides', integer: true },
         'qc-poly-diameter': { min: 0.004, max: 200, label: 'Diameter' },
@@ -5372,6 +5454,11 @@
       'qc-cut-length':    { min: 0.1,  max: 5000, label: 'Cutting Length' },
       'qc-cut-depth':     { min: 0.01, max: 500,  label: 'Total Depth' },
       'qc-cut-step':      { min: 0.01, max: 500,  label: 'Depth of Cut' },
+      // Corner Radius
+      'qc-cor-radius':    { min: 0.1,  max: 5000, label: 'Radius' },
+      'qc-cor-depth':     { min: 0.01, max: 500,  label: 'Total Depth' },
+      'qc-cor-step':      { min: 0.01, max: 500,  label: 'Depth of Cut' },
+      'qc-cor-stepover':  { min: 1,    max: 90,   label: 'Stepover', integer: true },
       // Polygon
       'qc-poly-sides':    { min: 3,    max: 12,   label: 'Sides', integer: true },
       'qc-poly-diameter': { min: 0.1,  max: 5000, label: 'Diameter' },
@@ -5647,8 +5734,8 @@
       var tTot = okNum('qc-' + tabDepth[1] + '-depth');
       if (isFinite(tTot) && n >= tTot) return 'Tab Height must be less than Total Depth (' + tTot + ')';
     }
-    if (id === 'qc-cut-step') {
-      var kTot = okNum('qc-cut-depth');
+    if (id === 'qc-cut-step' || id === 'qc-cor-step') {
+      var kTot = okNum(id === 'qc-cor-step' ? 'qc-cor-depth' : 'qc-cut-depth');
       if (isFinite(kTot) && n > kTot) return 'Depth of Cut must not exceed Total Depth (' + kTot + ')';
     }
     return null;
@@ -10116,6 +10203,14 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     if (cut.depth != null)          $('qc-cut-depth').value     = roundDisplay(mmToDisplay(cut.depth));
     if (cut.depthOfCut != null)     $('qc-cut-step').value      = roundDisplay(mmToDisplay(cut.depthOfCut));
 
+    var cor = saved.corner || {};
+    if (cor.corner)                 $('qc-cor-corner').value    = cor.corner;
+    if (cor.radius != null)         $('qc-cor-radius').value    = roundDisplay(mmToDisplay(cor.radius));
+    if (cor.stepoverPct != null)    $('qc-cor-stepover').value  = cor.stepoverPct;
+    if (cor.cutDirection)           $('qc-cor-direction').value = cor.cutDirection;
+    if (cor.depth != null)          $('qc-cor-depth').value     = roundDisplay(mmToDisplay(cor.depth));
+    if (cor.depthOfCut != null)     $('qc-cor-step').value      = roundDisplay(mmToDisplay(cor.depthOfCut));
+
     var poly = saved.polygon || {};
     if (poly.sides != null)         $('qc-poly-sides').value    = poly.sides;
     // v0.1.6 saved `radius`; v0.1.7+ saves `diameter`. Migrate on read
@@ -10240,6 +10335,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     updatePlanerPreview();
     updateJointerPreview();
     updateCutterPreview();
+    updateCornerHint();
+    updateCornerPreview();
   }
 
   function hydratePattern(prefix, p) {
@@ -10406,6 +10503,16 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         cuttingLength: displayToMm(params.cuttingLength),
         cutDirection:  params.cutDirection,
         origin:        params.origin,
+        depth:         displayToMm(params.depth),
+        depthOfCut:    displayToMm(params.depthOfCut)
+      };
+    } else if (params.shape === 'corner') {
+      body.corner = {
+        tool:          toolForShape,
+        corner:        params.corner,
+        radius:        displayToMm(params.radius),
+        stepoverPct:   params.stepoverPct,
+        cutDirection:  params.cutDirection,
         depth:         displayToMm(params.depth),
         depthOfCut:    displayToMm(params.depthOfCut)
       };
@@ -10832,7 +10939,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     polygon: function() { return readPolygonForm(); }, slot: function() { return readSlotForm(); },
     keyhole: function() { return readKeyholeForm(); }, drill: function() { return readDrillForm(); },
     planer: function() { return readPlanerForm(); }, cutter: function() { return readCutterForm(); },
-    jointer: function() { return readJointerForm(); }
+    jointer: function() { return readJointerForm(); }, corner: function() { return readCornerForm(); }
   };
   var autosaveTimer = null;
   function autosaveSoon() {
@@ -11029,6 +11136,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       case 'planer': tags.push('W-' + n(params.width), 'H-' + n(params.height)); pat = null; break;
       case 'jointer': tags.push('L-' + n(params.length)); break;
       case 'cutter': tags.push('T-' + n(params.targetSize)); break;
+      case 'corner': tags.push('R-' + n(params.radius)); break;
     }
     if (params.chamfer && params.chamfer.width > 0) tags.push('Chamfer-' + n(params.chamfer.width));
     else tags.push('D-' + n(params.depth));
@@ -11266,6 +11374,177 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       params.shape = 'cutter';
       var gen = makeQuickCutGenerator(state.isImperial);
       var gcode = gen.generateCutterProgram(params);
+      gcode += settingsBlock(saveSettings(params));
+      try {
+        var res = await loadGcodeIntoVisualizer(gcode, programFileName(params));
+        if (!res.ok) throw new Error('load failed: ' + res.status);
+        setTimeout(function() { window.postMessage({ type: 'close-plugin-dialog' }, '*'); }, 100);
+      } catch (err) { alert('QuickCut Generate failed: ' + err.message); }
+    });
+  }
+
+  // ---------- Corner Radius ----------
+  function readCornerForm() {
+    var common = readCommonParams();
+    return Object.assign({}, common, {
+      corner:        $('qc-cor-corner').value,
+      radius:        num('qc-cor-radius', 0),
+      stepoverPct:   num('qc-cor-stepover', 40),
+      cutDirection:  $('qc-cor-direction').value,
+      depth:         num('qc-cor-depth', 0),
+      depthOfCut:    num('qc-cor-step', 0),
+      isImperial:      state.isImperial,
+      hopCeilingMm:  hopCeilingMm(),
+      hopTool:       state.wco ? state.wco.tool : 0,
+      safeZHeightMm:   state.safeZHeightMm,
+      safeZCommand:    state.safeZCommand,
+      machineTopZMm:    state.machineTopZmm
+    });
+  }
+
+  function updateCornerHint() {
+    var hint = $('qc-cor-hint');
+    if (!hint) return;
+    var r = num('qc-cor-radius', 0), u = state.unitLabel;
+    var corner = $('qc-cor-corner').value.replace('-', ' ');
+    var dir = $('qc-cor-direction').value;
+    var dirText = dir === 'climb' ? 'Climb leaves a cleaner edge on a rigid machine.'
+      : dir === 'both' ? 'Both Ways turns round each pass, so there is no trip back.'
+      : 'Conventional is gentler on a lighter machine.';
+    hint.innerHTML = 'Zero X and Y on the <strong>' + corner + ' corner</strong> and Z on top of the stock. ' +
+      'The bit rounds it to <strong>R ' + (r > 0 ? r : '?') + ' ' + u + '</strong>, starting at the corner and working in, ' +
+      'each pass beside the stock at both ends. ' + dirText;
+  }
+
+  // The stock's corner seen from above, drawn to a fixed size (not to scale):
+  // the waste hatched between the arc and the corner, the bit going round.
+  function updateCornerPreview() {
+    var svg = document.getElementById('qc-cor-preview');
+    if (!svg) return;
+    syncSelectSegs();
+    var corner = $('qc-cor-corner').value, direction = $('qc-cor-direction').value;
+    var u = state.unitLabel, radius = num('qc-cor-radius', 0);
+    var f = function(n) { return n.toFixed(1); };
+    // Stock 300 x 190 at 70..370, 50..240.
+    var corners = { 'front-left': [70, 240], 'front-right': [370, 240], 'back-left': [70, 50], 'back-right': [370, 50] };
+    var sx = /right/.test(corner) ? -1 : 1, sy = /back/.test(corner) ? -1 : 1;
+    var K = corners[corner], RP = 110, BIT_R = 11;
+    // A point at angle a (the generator's, about the arc's center) rho out.
+    var P = function(rho, a) { return [K[0] + sx * (RP + rho * Math.cos(a)), K[1] - sy * (RP + rho * Math.sin(a))]; };
+    var C = P(0, 0), t1 = P(RP, Math.PI), t2 = P(RP, 1.5 * Math.PI);
+    // An SVG arc about C from a to b, the short way (sweep from the turn).
+    var arc = function(a, b) {
+      var rr = Math.hypot(a[0] - C[0], a[1] - C[1]);
+      var cross = (a[0] - C[0]) * (b[1] - C[1]) - (a[1] - C[1]) * (b[0] - C[0]);
+      return ' A' + f(rr) + ' ' + f(rr) + ' 0 0 ' + (cross > 0 ? 1 : 0) + ' ' + f(b[0]) + ' ' + f(b[1]);
+    };
+    // The stock with the picked corner rounded.
+    var pts = ['front-left', 'front-right', 'back-right', 'back-left'].map(function(k) { return corners[k]; });
+    var outline = '';
+    pts.forEach(function(p, i) {
+      if (p === K) {
+        // t1 is on the edge along Y, t2 on the edge along X.
+        var prev = pts[(i + 3) % 4], a = Math.abs(prev[1] - K[1]) < 1e-6 ? t2 : t1, b = a === t1 ? t2 : t1;
+        outline += (outline ? ' L' : 'M') + f(a[0]) + ' ' + f(a[1]) + arc(a, b);
+      } else outline += (outline ? ' L' : 'M') + f(p[0]) + ' ' + f(p[1]);
+    });
+    outline += ' Z';
+    var waste = 'M' + f(K[0]) + ' ' + f(K[1]) + ' L' + f(t1[0]) + ' ' + f(t1[1]) + arc(t1, t2) + ' Z';
+    // The bit's center: the last pass, R + the bit radius, from edge to edge,
+    // the way the generator goes round.
+    var ccw = direction !== 'climb';
+    var up = ccw === (sx * sy > 0);
+    var A = P(RP + BIT_R, up ? Math.PI : 1.5 * Math.PI), B = P(RP + BIT_R, up ? 1.5 * Math.PI : Math.PI);
+    var bitPath = 'M' + f(A[0]) + ' ' + f(A[1]) + arc(A, B);
+    var both = direction === 'both', dur = both ? '4s' : '2.6s';
+    var motion = both ? ' keyPoints="0;0;1;1;0;0" keyTimes="0;0.05;0.45;0.55;0.95;1"' : ' keyPoints="0;0;1;1" keyTimes="0;0.08;0.85;1"';
+    // Feed arrow outside the arc, the way the bit goes.
+    // Past the corner, clear of X0 Y0's arrows.
+    var FR = RP * Math.SQRT2 + 16;
+    var fa = P(FR, up ? 1.19 * Math.PI : 1.31 * Math.PI), fb = P(FR, up ? 1.31 * Math.PI : 1.19 * Math.PI);
+    var arrowPath = 'M' + f(fa[0]) + ' ' + f(fa[1]) + arc(fa, fb);
+    // The radius, from the arc's center out to it at 45 degrees.
+    var R45 = P(RP, 1.25 * Math.PI);
+    var rlabel = 'R ' + (radius > 0 ? radius : '?') + ' ' + u;
+    var hits = '';
+    for (var k in corners) {
+      var c = corners[k];
+      if (k === corner) hits += '<circle class="qc-side-active" cx="' + c[0] + '" cy="' + c[1] + '" r="8" fill="none"/>';
+      hits += '<circle class="qc-corner-hit" data-corner="' + k + '" cx="' + c[0] + '" cy="' + c[1] + '" r="22"><title>' +
+        k.charAt(0).toUpperCase() + k.slice(1).replace('-', ' ') + '</title></circle>';
+    }
+    svg.innerHTML =
+      '<defs>' +
+        '<linearGradient id="qc-cor-wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--qc-m-a)"/><stop offset="1" style="stop-color:var(--qc-m-b)"/></linearGradient>' +
+        '<linearGradient id="qc-cor-rod" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8f98a5"/><stop offset=".45" stop-color="#f3f5f8"/><stop offset="1" stop-color="#7d8693"/></linearGradient>' +
+        '<pattern id="qc-cor-waste" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)"><rect width="9" height="9" style="fill:var(--qc-m-hatch-bg)"/><line x1="0" y1="0" x2="0" y2="9" style="stroke:var(--qc-m-hatch)" stroke-width="1.4"/></pattern>' +
+        '<marker id="qc-cor-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" class="qc-fig-accent-fill"/></marker>' +
+      '</defs>' +
+      '<text x="220" y="18" class="qc-fig-cap">Top view · Back (Y+)</text>' +
+      '<path d="' + outline + '" fill="url(#qc-cor-wood)" class="qc-fig-edge"/>' +
+      '<path d="' + waste + '" fill="url(#qc-cor-waste)" class="qc-fig-edge"/>' +
+      '<text x="220" y="150" class="qc-fig-cap qc-fig-on-wood qc-fig-keep">keep</text>' +
+      '<path d="' + bitPath + '" class="qc-fig-path" fill="none"/>' +
+      '<path d="' + arrowPath + '" class="qc-fig-dim" fill="none" marker-end="url(#qc-cor-a)"' + (both ? ' marker-start="url(#qc-cor-a)"' : '') + '/>' +
+      '<line x1="' + f(C[0]) + '" y1="' + f(C[1]) + '" x2="' + f(R45[0]) + '" y2="' + f(R45[1]) + '" class="qc-fig-dim" marker-end="url(#qc-cor-a)"/>' +
+      '<circle cx="' + f(C[0]) + '" cy="' + f(C[1]) + '" r="2.5" class="qc-fig-accent-fill"/>' +
+      cutPill(f((C[0] + R45[0]) / 2), f((C[1] + R45[1]) / 2), rlabel, false) +
+      figAxes(K[0], K[1]) +
+      '<text x="220" y="292" class="qc-fig-cap">Front (Y−)</text>' +
+      '<g class="qc-fig-bit"' + (CUT_REDUCED ? ' transform="translate(' + f(B[0]) + ' ' + f(B[1]) + ')"' : '') + '>' +
+        '<circle r="' + BIT_R + '" fill="url(#qc-cor-rod)" class="qc-fig-edge"/>' +
+        '<g class="qc-fig-spin"><path d="M0 -11 A11 11 0 0 1 9 6 L0 0Z M0 11 A11 11 0 0 1 -9 -6 L0 0Z" fill="rgba(43,48,56,.55)"/></g>' +
+        (CUT_REDUCED ? '' : '<animateMotion dur="' + dur + '" repeatCount="indefinite" calcMode="linear" path="' + bitPath + '"' + motion + '/>') +
+      '</g>' +
+      hits +
+      '<path class="qc-feed-hit" fill="none" d="' + bitPath + '"><title>Cut direction: click to change</title></path>';
+    updateCornerSide();
+  }
+
+  function updateCornerSide() {
+    var svg = document.getElementById('qc-cor-side');
+    if (!svg) return;
+    passesSide(svg, { depth: num('qc-cor-depth', 0), doc: num('qc-cor-step', 0), title: 'Side view · depth passes',
+      note2: 'a little past the stock rounds it all the way down' });
+  }
+
+  function wireCornerForm() {
+    selectSeg('qc-cor-corner', [['front-left', 'Front Left'], ['front-right', 'Front Right'], ['back-left', 'Back Left'], ['back-right', 'Back Right']]);
+    selectSeg('qc-cor-direction', [['conventional', 'Conventional'], ['climb', 'Climb'], ['both', 'Both Ways']]);
+    ['qc-cor-corner', 'qc-cor-radius', 'qc-cor-direction', 'qc-cor-stepover'].forEach(function(id) {
+      $(id).addEventListener('input', function() { updateCornerHint(); updateCornerPreview(); });
+      $(id).addEventListener('change', function() { updateCornerHint(); updateCornerPreview(); });
+    });
+    ['qc-cor-depth', 'qc-cor-step'].forEach(function(id) {
+      $(id).addEventListener('input', updateCornerSide);
+      $(id).addEventListener('change', updateCornerSide);
+    });
+    $('qc-cor-preview').addEventListener('click', function(e) {
+      var hit = e.target.closest && e.target.closest('.qc-corner-hit');
+      if (hit) {
+        markPreviewPick();
+        var sel = $('qc-cor-corner');
+        sel.value = hit.getAttribute('data-corner');
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        return;
+      }
+      if (!(e.target.closest && e.target.closest('.qc-feed-hit'))) return;
+      markPreviewPick();
+      // Conventional -> Climb -> Both Ways -> Conventional.
+      var dir = $('qc-cor-direction');
+      dir.value = { conventional: 'climb', climb: 'both', both: 'conventional' }[dir.value] || 'conventional';
+      dir.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    updateCornerHint();
+    updateCornerPreview();
+
+    $('qc-cor-generate').addEventListener('click', async function() {
+      await refreshWco(); // Z0 and the loaded tool as they are now, for the hops' ceiling
+      if (!validateAll()) return;
+      var params = readCornerForm();
+      params.shape = 'corner';
+      var gen = makeQuickCutGenerator(state.isImperial);
+      var gcode = gen.generateCornerProgram(params);
       gcode += settingsBlock(saveSettings(params));
       try {
         var res = await loadGcodeIntoVisualizer(gcode, programFileName(params));
@@ -12229,7 +12508,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // With Spoilboard Toolbox installed and on, the stock thickness it keeps
   // (its Stock T, saved in its own units): a Stock button by each cut's
   // Total Depth puts it in. Hidden otherwise.
-  var STOCK_DEPTH_IDS = ['qc-rect-depth', 'qc-circ-depth', 'qc-poly-depth', 'qc-slt-depth', 'qc-drl-depth', 'qc-join-depth', 'qc-cut-depth'];
+  var STOCK_DEPTH_IDS = ['qc-rect-depth', 'qc-circ-depth', 'qc-poly-depth', 'qc-slt-depth', 'qc-drl-depth', 'qc-join-depth', 'qc-cut-depth', 'qc-cor-depth'];
   async function wireStockDepth() {
     var mm = 0, sides = [];
     try {
@@ -12746,7 +13025,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   }
   // The field prefix of each shape tab.
   var TAB_PREFIX = { rectangle: 'rect', circle: 'circ', polygon: 'poly', slot: 'slt', keyhole: 'key', drill: 'drl',
-                     planer: 'plan', jointer: 'join', cutter: 'cut' };
+                     planer: 'plan', jointer: 'join', cutter: 'cut', corner: 'cor' };
 
   // How many flutes a tool's name or notes say it has: "O flute", "0flute" or
   // "single flute" 1, "2 flute", "two-flute", "3FL", "2F"... else null.
@@ -13005,7 +13284,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     polygon: [readPolygonForm, 'generatePolygonProgram'], slot: [readSlotForm, 'generateSlotProgram'],
     keyhole: [readKeyholeForm, 'generateKeyholeProgram'], drill: [readDrillForm, 'generateDrillProgram'],
     planer: [readPlanerForm, 'generatePlanerProgram'], jointer: [readJointerForm, 'generateJointerProgram'],
-    cutter: [readCutterForm, 'generateCutterProgram']
+    cutter: [readCutterForm, 'generateCutterProgram'], corner: [readCornerForm, 'generateCornerProgram']
   };
   var _runTimer = null, _wcoAt = 0;
   function wireRunNotes() {
@@ -17570,6 +17849,10 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       'The tool feeds <strong>Cutting Length</strong> along <strong>Cut Axis</strong>. ' + HELP_DEPTH,
       '<strong>Conventional</strong> is the safer default; <strong>Climb</strong> leaves a cleaner edge but needs a rigid machine. <strong>Both Ways</strong> alternates the depth passes, each starting where the last ended, to save the trip back (every other one climbs). Tap the arrow in the preview to switch.',
       HELP_CHAMFER + ' On Cutter, the chamfer bevels the edge of the piece you kept, along the cut, out and back: keep the XY zero edge, Target Size and Cutting Length the cut used; <strong>Cut Bit</strong> is the cut&rsquo;s width.' ] },
+    corner: { name: 'Corner Radius', notes: [
+      'Rounds one square corner of the stock to <strong>Radius</strong>, as a rounded rectangle&rsquo;s corner. Zero X and Y on that corner (tap it in the top view to pick it) and Z on top of the stock; the stock runs away from the corner.',
+      'The bit goes round in arcs about the radius&rsquo;s center, starting at the corner and working in by <strong>Stepover</strong> until the last pass leaves the radius. Each pass starts and ends beside the stock, so every plunge is in the air. ' + HELP_DEPTH,
+      '<strong>Conventional</strong> is the safer default; <strong>Climb</strong> leaves a cleaner edge but needs a rigid machine. <strong>Both Ways</strong> alternates the passes, each starting where the last ended (every other one climbs). Tap the arc in the top view to switch.' ] },
     measure: { name: 'Measure Pattern Angle', notes: [
       'Zero X and Y on a point on the line you want to follow. Then type the work coordinates of a second point on the same line, or jog there and press <strong>Grab Current</strong>.',
       'The angle only changes when you type or grab, so jogging afterwards won&rsquo;t change it. The point is remembered for next time.',
@@ -17865,7 +18148,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // sidebar order, then the measure page) with the tab's one-line
   // description; a pick shows that topic in place. Back still returns to
   // the tab Help was opened from.
-  var HELP_ORDER = ['rectangle', 'circle', 'polygon', 'slot', 'keyhole', 'drill', 'planer', 'jointer', 'cutter', 'measure'];
+  var HELP_ORDER = ['rectangle', 'circle', 'polygon', 'slot', 'keyhole', 'drill', 'planer', 'jointer', 'cutter', 'corner', 'measure'];
   // Tabs with several shapes list them all, with a line that doesn't
   // change with the one picked.
   var HELP_INDEX = {
@@ -21245,6 +21528,107 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       return lines.join('\n');
     }
 
+    // ---------- CORNER RADIUS ----------
+    // Rounds one outside corner of the stock to Radius: a rounded
+    // rectangle's corner arc, alone. X0 Y0 is on the corner (params.corner:
+    // front-left, front-right, back-left or back-right) and the stock runs
+    // away from it. Worked out with the stock at +X +Y and mirrored after.
+    // The arc's center is (R, R); the waste is between the arc and the
+    // corner, R x sqrt(2) from that center. Passes are concentric arcs about
+    // it, from the corner in (a Stepover each, at most), the last one at
+    // R + the bit radius. Each runs 90 degrees, from one edge to the other,
+    // and starts and ends beside the stock: every plunge is in the air.
+    function cornerRadiusPlan(params) {
+      var R = params.radius || 0, r = (params.bitDiameter || 0) / 2;
+      var step = (params.bitDiameter || 0) * ((params.stepoverPct || 40) / 100);
+      if (!(R > 0) || !(r > 0) || !(step > 0)) return null;
+      var waste = R * Math.SQRT2 - R;
+      var n = Math.max(1, Math.ceil(waste / step - 1e-9));
+      var rings = [];
+      for (var i = 1; i <= n; i++) rings.push(R + waste * (n - i) / n + r);
+      var corner = params.corner || 'front-left';
+      return { R: R, r: r, rings: rings,
+               sx: /right/.test(corner) ? -1 : 1, sy: /back/.test(corner) ? -1 : 1 };
+    }
+
+    function generateCornerProgram(params) {
+      var unitsLabel = isImperial ? 'inch' : 'mm';
+      var corner = params.corner || 'front-left';
+      var cutDirection = params.cutDirection || 'conventional';
+      var depth = params.depth, depthOfCut = params.depthOfCut;
+      var feedRate = params.feedRate, plungeFeedRate = params.plungeFeedRate;
+      var plan = cornerRadiusPlan(params);
+
+      var lines = programHeader(params, {
+        shapeLabel: 'Corner Radius',
+        extraComments: [
+          'Corner: ' + corner + ' (X0 Y0 on it)',
+          'Radius: ' + params.radius + unitsLabel,
+          'Passes around: ' + (plan ? plan.rings.length : 0) +
+            ', Stepover: ' + (params.stepoverPct || 40) + '%',
+          'Cut Direction: ' + cutDirection,
+          'Depth: ' + depth + unitsLabel + ', Step: ' + depthOfCut + unitsLabel
+        ]
+      });
+
+      if (!plan || !(depth > 0) || !(depthOfCut > 0)) {
+        lines.push('(WARNING: invalid parameters; nothing to cut)');
+        lines.push.apply(lines, programFooter(params));
+        return lines.join('\n');
+      }
+
+      lines.push.apply(lines, startupBlock(params));
+
+      var safeHeight = safeHopDelta.toFixed(3);
+      var slowPlungeStart = isImperial ? (2 * 0.0393701) : 2;
+      var sx = plan.sx, sy = plan.sy, R = plan.R;
+      var cx = sx * R, cy = sy * R;
+      function at(rho, a) {
+        return { x: sx * (R + rho * Math.cos(a)), y: sy * (R + rho * Math.sin(a)) };
+      }
+      // Conventional keeps the corner's part (toward the arc's center) on
+      // the left of the travel with the spindle clockwise: counterclockwise
+      // about the center, G3. Mirroring one axis turns the angles round.
+      var pass = 0, here = null, currentDepth = 0;
+      while (currentDepth < depth - 1e-6) {
+        var nextDepth = Math.min(depth, currentDepth + depthOfCut);
+        var z = -nextDepth;
+        lines.push('(Pass Z' + z.toFixed(3) + ')');
+        for (var k = 0; k < plan.rings.length; k++) {
+          var rho = plan.rings[k];
+          var ccw = cutDirection === 'climb' ? false
+            : cutDirection === 'both' ? pass % 2 === 0 : true;
+          pass++;
+          var up = ccw === (sx * sy > 0);
+          var a0 = up ? Math.PI : 1.5 * Math.PI, a1 = up ? 1.5 * Math.PI : Math.PI;
+          var s = at(rho, a0), e = at(rho, a1);
+          // Still down at the end of the last pass, on this pass's edge (Both
+          // Ways): feed across, beside the stock, to the new start.
+          if (here && here.edge === a0 && here.z <= z + 1e-9) {
+            lines.push('G1 X' + fixed(s.x, 5) + ' Y' + fixed(s.y, 5) + ' F' + feedRate);
+          } else if (here && here.edge === a0) {
+            lines.push('G1 X' + fixed(s.x, 5) + ' Y' + fixed(s.y, 5) + ' F' + feedRate);
+            lines.push('G1 Z' + z.toFixed(3) + ' F' + plungeFeedRate);
+          } else {
+            if (here) lines.push('G0 Z' + safeHeight);
+            lines.push('G0 X' + fixed(s.x, 5) + ' Y' + fixed(s.y, 5));
+            if (!here) lines.push('G0 Z' + safeHeight);
+            lines.push('G0 Z' + (slowPlungeStart - currentDepth).toFixed(3));
+            lines.push('G1 Z' + z.toFixed(3) + ' F' + plungeFeedRate);
+          }
+          lines.push((ccw ? 'G3' : 'G2') + ' X' + fixed(e.x, 5) + ' Y' + fixed(e.y, 5) +
+                     ' I' + fixed(cx - s.x, 5) + ' J' + fixed(cy - s.y, 5) + ' F' + feedRate);
+          here = { edge: a1, z: z };
+        }
+        currentDepth = nextDepth;
+      }
+      lines.push('G0 Z' + safeHeight);
+
+      lines.push('');
+      lines.push.apply(lines, programFooter(params));
+      return lines.join('\n');
+    }
+
     // ---------- POLYGON ----------
     // Regular N-sided polygon (3–12 sides) sized by circumscribed
     // radius (center-to-vertex). Straight-line perimeter cut with
@@ -23250,6 +23634,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       convexOutline: convexOutline,
       trapezoidCorners: trapezoidCorners,
       generateKeyholeProgram: generateKeyholeProgram,
+      generateCornerProgram: generateCornerProgram,
+      cornerRadiusPlan: cornerRadiusPlan,
       generateDrillProgram: generateDrillProgram,
       computePatternPositions: computePatternPositions,
       computePatternAnchorShift: computePatternAnchorShift,
