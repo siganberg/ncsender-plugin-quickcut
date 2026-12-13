@@ -80,16 +80,19 @@ for (const imperial of [false, true]) {
       });
       // Depth passes at 2.5, 5, 6; the finishing arc at full depth.
       assert.deepStrictEqual(arcs.map((m) => +(-m.z / k).toFixed(1)), [2.5, 5, 6].concat(F > 0 ? [6] : []));
-      // Conventional is counterclockwise about the center (G3), climb G2,
-      // Both Ways alternates starting conventional.
+      // Conventional is counterclockwise about the center (G3), climb G2.
+      // Both Ways alternates the depth passes starting conventional; its
+      // finishing pass is conventional.
       const gs = arcs.map((m) => m.g);
       if (dir === 'conventional') assert.ok(gs.every((a) => a === 3));
       if (dir === 'climb') assert.ok(gs.every((a) => a === 2));
-      if (dir === 'both') gs.forEach((a, n) => assert.strictEqual(a, n % 2 ? 2 : 3));
-      // Every plunge (Z going down at a feed) is beside the stock.
-      ms.filter((m) => m.g === 1 && m.z < m.z0 - 1e-9).forEach(function(m) {
+      if (dir === 'both') gs.forEach((a, n) => assert.strictEqual(a, F > 0 && n === gs.length - 1 ? 3 : n % 2 ? 2 : 3));
+      // Every plunge, and every rapid down below the stock top, is beside the
+      // stock with the lead (2 mm) between the bit's edge and it.
+      const lead = imperial ? 0.08 : 2;
+      ms.filter((m) => (m.g === 1 || m.z < 0) && m.z < m.z0 - 1e-9).forEach(function(m) {
         const [u, v] = toUV([m.x, m.y]);
-        assert.ok(u + r <= tol || v + r <= tol, `plunge at ${m.x}, ${m.y} touches the stock`);
+        assert.ok(u + r <= -lead + tol || v + r <= -lead + tol, `plunge at ${m.x}, ${m.y} too near the stock`);
       });
       // No straight feed below Z0 crosses the stock.
       ms.filter((m) => m.g === 1 && m.z < 0 && m.z0 < 0 && (m.x !== m.x0 || m.y !== m.y0)).forEach(function(m) {

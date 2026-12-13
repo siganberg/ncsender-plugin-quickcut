@@ -6506,7 +6506,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // V or tip angles stay errors when blank: 0 would be a bad cut there.
   function zeroWhenBlank(id) {
     return /^qc-(circ|rect|poly|slt|key|drl)-(inset|inset-y|pattern-angle|pattern-start-angle|start-angle)$/.test(id)
-      || id === 'qc-slt-angle';
+      || id === 'qc-slt-angle' || id === 'qc-cor-finish';
   }
   function fillBlankZero(el) {
     if (!el.id || !zeroWhenBlank(el.id) || el.disabled || el.readOnly || String(el.value).trim()) return false;
@@ -11409,7 +11409,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   function updateCornerHint() {
     var hint = $('qc-cor-hint');
     if (!hint) return;
-    var r = num('qc-cor-radius', 0), fin = num('qc-cor-finish', 0), u = state.unitLabel;
+    var r = num('qc-cor-radius', 0), fin = num('qc-cor-finish', 0), bit = num('qc-bit', 0), u = state.unitLabel;
     var corner = $('qc-cor-corner').value.replace('-', ' ');
     var dir = $('qc-cor-direction').value;
     var dirText = dir === 'climb' ? 'Climb leaves a cleaner edge on a rigid machine.'
@@ -11417,8 +11417,9 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       : 'Conventional is gentler on a lighter machine.';
     hint.innerHTML = 'Zero X and Y on the <strong>' + corner + ' corner</strong> and Z on top of the stock. ' +
       'One arc per depth pass rounds it to <strong>R ' + (r > 0 ? r : '?') + ' ' + u + '</strong>' +
-      (fin > 0 ? ' plus ' + fin + ' ' + u + ', then a finishing pass at full depth takes that off' : '') +
-      '. The corner comes off as a loose offcut on the last depth pass. ' + dirText;
+      (fin > 0 ? ' plus ' + fin + ' ' + u + ', then a finishing pass at full depth takes that off' : '') + '. ' +
+      // The waste reaches R x (sqrt 2 - 1) out from the radius; the slot is a bit wide.
+      (r > 0 && bit > 0 && r * (Math.SQRT2 - 1) > bit + fin ? 'The corner comes off as a loose offcut on the last depth pass: keep clear. ' : '') + dirText;
   }
 
   // The stock's corner seen from above, drawn to a fixed size (not to scale):
@@ -17856,8 +17857,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       HELP_CHAMFER + ' On Cutter, the chamfer bevels the edge of the piece you kept, along the cut, out and back: keep the XY zero edge, Target Size and Cutting Length the cut used; <strong>Cut Bit</strong> is the cut&rsquo;s width.' ] },
     corner: { name: 'Corner Radius', notes: [
       'Rounds one square corner of the stock to <strong>Radius</strong>, as a rounded rectangle&rsquo;s corner. Zero X and Y on that corner (tap it in the top view to pick it) and Z on top of the stock; the stock runs away from the corner.',
-      'Like an Arc Slot&rsquo;s center line: one arc about the radius&rsquo;s center per depth pass, <strong>Finish Pass</strong> outside the radius, so the corner&rsquo;s waste comes off as a loose offcut on the last one. Then one slim pass at full depth takes the Finish Pass off for a clean edge (0: none). Each arc starts and ends beside the stock, so every plunge is in the air. ' + HELP_DEPTH,
-      '<strong>Conventional</strong> is the safer default; <strong>Climb</strong> leaves a cleaner edge but needs a rigid machine. <strong>Both Ways</strong> alternates the passes, each starting where the last ended (every other one climbs). Tap the arc in the top view to switch.' ] },
+      'Like an Arc Slot&rsquo;s center line: one arc about the radius&rsquo;s center per depth pass, <strong>Finish Pass</strong> outside the radius, so a corner bigger than the slot comes off as a loose offcut on the last one (a smaller one is all milled away). Then one slim pass at full depth (always Conventional on Both Ways) takes the Finish Pass off for a clean edge (0: none). Each arc starts and ends beside the stock, with a short lead in and out, so every plunge is in the air. ' + HELP_DEPTH,
+      '<strong>Conventional</strong> is the safer default; <strong>Climb</strong> leaves a cleaner edge but needs a rigid machine. <strong>Both Ways</strong> alternates the depth passes, each starting where the last ended (every other one climbs). Tap the arc in the top view to switch.' ] },
     measure: { name: 'Measure Pattern Angle', notes: [
       'Zero X and Y on a point on the line you want to follow. Then type the work coordinates of a second point on the same line, or jog there and press <strong>Grab Current</strong>.',
       'The angle only changes when you type or grab, so jogging afterwards won&rsquo;t change it. The point is remembered for next time.',
@@ -21541,9 +21542,11 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     // Like an Arc Slot's center line: at each depth one 90 degree arc about
     // the corner arc's center (R, R), the bit's edge Finish Pass outside the
     // radius, so the corner's waste comes off as a loose offcut on the last
-    // depth. Then one finishing arc at full depth with the bit's edge on the
-    // radius. Each arc starts and ends beside the stock: every plunge is in
-    // the air.
+    // depth (when it's bigger than the slot; else it's all milled away).
+    // Then one finishing arc at full depth with the bit's edge on the radius.
+    // Each arc starts and ends beside the stock, with a lead-in and out 2 mm
+    // (0.08 in) along the radius: every plunge is in the air, clear of the
+    // kept faces, so X0 Y0 zeroed a little into the stock is cut at the feed.
     function cornerRadiusPlan(params) {
       var R = params.radius || 0, r = (params.bitDiameter || 0) / 2;
       var finish = Math.max(0, params.finishAllowance || 0);
@@ -21561,15 +21564,16 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       var feedRate = params.feedRate, plungeFeedRate = params.plungeFeedRate;
       var finish = Math.max(0, params.finishAllowance || 0);
       var plan = cornerRadiusPlan(params);
+      function num(v) { return +(+v || 0).toFixed(isImperial ? 4 : 3); }
 
       var lines = programHeader(params, {
         shapeLabel: 'Corner Radius',
         extraComments: [
           'Corner: ' + corner + ' (X0 Y0 on it)',
-          'Radius: ' + params.radius + unitsLabel,
-          'Finish Pass: ' + (finish > 1e-9 ? finish + unitsLabel + ', one pass at full depth' : 'none'),
+          'Radius: ' + num(params.radius) + unitsLabel,
+          'Finish Pass: ' + (finish > 1e-9 ? num(finish) + unitsLabel + ', one pass at full depth' : 'none'),
           'Cut Direction: ' + cutDirection,
-          'Depth: ' + depth + unitsLabel + ', Step: ' + depthOfCut + unitsLabel
+          'Depth: ' + num(depth) + unitsLabel + ', Step: ' + num(depthOfCut) + unitsLabel
         ]
       });
 
@@ -21583,6 +21587,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
 
       var safeHeight = safeHopDelta.toFixed(3);
       var slowPlungeStart = isImperial ? (2 * 0.0393701) : 2;
+      var lead = isImperial ? 0.08 : 2;
       var sx = plan.sx, sy = plan.sy, R = plan.R;
       var cx = sx * R, cy = sy * R;
       function at(rho, a) {
@@ -21591,15 +21596,16 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       // Conventional keeps the part (toward the arc's center) on the left of
       // the travel with the spindle clockwise: counterclockwise about the
       // center, G3. Mirroring one axis turns the angles round. Both Ways
-      // alternates, conventional first.
+      // alternates the depth passes, conventional first; its finishing pass,
+      // the one that leaves the edge, is always conventional.
       var pass = 0, here = null;
-      function arcPass(rho, z, floor) {
+      function arcPass(rho, z, floor, finishing) {
         var ccw = cutDirection === 'climb' ? false
-          : cutDirection === 'both' ? pass % 2 === 0 : true;
+          : cutDirection === 'both' && !finishing ? pass % 2 === 0 : true;
         pass++;
         var up = ccw === (sx * sy > 0);
         var a0 = up ? Math.PI : 1.5 * Math.PI, a1 = up ? 1.5 * Math.PI : Math.PI;
-        var s = at(rho, a0), e = at(rho, a1);
+        var s = at(rho + lead, a0), as = at(rho, a0), ae = at(rho, a1), e = at(rho + lead, a1);
         if (here && here.edge === a0) {
           // Still down on this pass's edge (Both Ways): across beside the
           // stock to the new start, then down.
@@ -21612,8 +21618,11 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
           lines.push('G0 Z' + (slowPlungeStart - floor).toFixed(3));
           lines.push('G1 Z' + z.toFixed(3) + ' F' + plungeFeedRate);
         }
-        lines.push((ccw ? 'G3' : 'G2') + ' X' + fixed(e.x, 5) + ' Y' + fixed(e.y, 5) +
-                   ' I' + fixed(cx - s.x, 5) + ' J' + fixed(cy - s.y, 5) + ' F' + feedRate);
+        // In along the radius to the arc, round it, and out the same way.
+        lines.push('G1 X' + fixed(as.x, 5) + ' Y' + fixed(as.y, 5) + ' F' + feedRate);
+        lines.push((ccw ? 'G3' : 'G2') + ' X' + fixed(ae.x, 5) + ' Y' + fixed(ae.y, 5) +
+                   ' I' + fixed(cx - as.x, 5) + ' J' + fixed(cy - as.y, 5));
+        lines.push('G1 X' + fixed(e.x, 5) + ' Y' + fixed(e.y, 5));
         here = { edge: a1, z: z, x: e.x, y: e.y };
       }
       var currentDepth = 0;
@@ -21625,7 +21634,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       }
       if (plan.finish) {
         lines.push('(Finish pass Z' + (-depth).toFixed(3) + ')');
-        arcPass(plan.finish, -depth, depth);
+        arcPass(plan.finish, -depth, depth, true);
       }
       lines.push('G0 Z' + safeHeight);
 
