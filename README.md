@@ -11,7 +11,7 @@ Quick G-code for the everyday CNC jobs (shapes, holes, surfacing, edge work) str
 - [Shapes](#shapes)
 - [Setting up a cut](#setting-up-a-cut): [cut types](#cut-types), [previews](#the-previews), [origin and inset](#origin-and-inset), [depth](#depth-and-passes), [entering the cut](#entering-the-cut), [holding tabs](#holding-tabs), [corner relief](#corner-relief), [chamfer](#chamfer), [patterns](#patterns), [concentric](#concentric-copies)
 - Shapes in detail: [Slot](#slot), [Keyhole](#keyhole), [Drill](#drill)
-- [Tools: Planer, Jointer, Cutter](#tools-planer-jointer-cutter)
+- [Tools: Planer, Jointer, Cutter, Corner](#tools-planer-jointer-cutter-corner)
 - [Recipes](#recipes)
 - [Tool, feeds and spindle](#tool-feeds-and-spindle)
 - [Problems and the run note](#problems-and-the-run-note)
@@ -48,7 +48,7 @@ Cut a 120 × 80 mm part out of a sheet, with 6 mm round corners:
 
 ![The twelve shapes, as QuickCut previews them: Rectangle, Circle, Triangle, Ellipse, Polygon, Star, Slot, Arc Slot, Trapezoid, Keyhole, Arch and Pointed Arch](docs/images/shapes.png)
 
-The shapes are a grid of icons in the sidebar, simplest first, with related shapes side by side. Some icons open the same tab with a different shape picked: Trapezoid, Triangle, Arch and Ellipse are kinds of the Rectangle tab (they share its settings, and its title is a menu of them), Star is a kind of Polygon, Pointed Arch is Arch with the pointed top, and Arc Slot is Slot with **Slot Type** on Arc. Drill, Planer, Jointer and Cutter are under **Tools**.
+The shapes are a grid of icons in the sidebar, simplest first, with related shapes side by side. Some icons open the same tab with a different shape picked: Trapezoid, Triangle, Arch and Ellipse are kinds of the Rectangle tab (they share its settings, and its title is a menu of them), Star is a kind of Polygon, Pointed Arch is Arch with the pointed top, and Arc Slot is Slot with **Slot Type** on Arc. Drill, Planer, Jointer, Cutter and Corner are under **Tools**.
 
 | Shape | Cut types | Corner Radius | Corner Relief | Holding tabs | Chamfer | Pattern |
 | --- | --- | :---: | :---: | :---: | :---: | :---: |
@@ -257,7 +257,7 @@ Plunges a hole the size of the bit, or one at every position of a [pattern](#pat
 
 The moves are written out in full rather than as G81/G83 canned cycles, which plain grbl doesn't support and which the visualizer wouldn't show.
 
-## Tools: Planer, Jointer, Cutter
+## Tools: Planer, Jointer, Cutter, Corner
 
 **Planer** surfaces a flat region with zigzag strokes (along X or Y) or a spiral from the outside in. **Stepover** is the % of the bit each stroke moves over, and **Overrun** carries the cut past every edge so the boundary is flat too. Three modes:
 
@@ -269,6 +269,8 @@ The moves are written out in full rather than as G81/G83 canned cycles, which pl
 
 **Cutter** is a cold-saw-style parting cut: one line **Target Size** in from the chosen edge (the bit radius is allowed for), so what you keep is that size. Tap an edge in the preview to choose it; X0 Y0 is on that edge. Multiple depth passes keep the load on the bit down; **Both Ways** alternates them to save the trip back.
 
+**Corner** (Corner Radius) rounds one square corner of the stock to **Radius**, like one corner of a rounded rectangle. Zero X and Y on that corner (pick it with the buttons or tap it in the top view) and Z on top of the stock; the stock runs away from it. Like an Arc Slot's center line, each depth pass is one arc about the radius's center, with the bit's edge **Finish Pass** outside the radius, so a corner bigger than the slot comes off as a loose offcut on the last one (keep clear; a smaller corner is all milled away). Then one slim pass at full depth (always Conventional on Both Ways) takes the Finish Pass off, tangent to both edges, for a clean edge (0: no finishing pass). Every arc starts and ends beside the stock, with a short lead in and out along the radius, so each plunge is in the air and clear of the finished faces. **Conventional**, **Climb** or **Both Ways** (passes alternate, each starting where the last ended); tap the arc in the top view to switch.
+
 ## Recipes
 
 ### Cutting board juice groove
@@ -277,7 +279,9 @@ A groove 10 mm in from the edges of a 300 × 200 board: zero X/Y on the board's 
 
 ### Round a stock corner
 
-Zero X/Y on the corner. Then a Slot: Arc, **Radius** = corner radius + bit radius, **Start Angle** facing the corner (front-left 180, front-right 270, back-right 0, back-left 90), **Sweep** 90, **Center line**, that corner as the Origin, and **Inset** = minus the bit diameter. The bit's centre runs a bit radius outside the finished edge, starting and ending a bit radius outside the two stock edges, level with the tangent points, so the round blends into them. E.g. a 10 mm round with a 6 mm bit: Radius 13, Inset −6. (The Origin box includes the bit's own width on a Center line cut, which is why the inset is a whole bit diameter.)
+Use **Corner**: zero X/Y on the corner, pick it, and type the **Radius**. It cuts one arc per depth pass and a finishing pass at full depth.
+
+The older way, one pass with no clearing: zero X/Y on the corner. Then a Slot: Arc, **Radius** = corner radius + bit radius, **Start Angle** facing the corner (front-left 180, front-right 270, back-right 0, back-left 90), **Sweep** 90, **Center line**, that corner as the Origin, and **Inset** = minus the bit diameter. The bit's centre runs a bit radius outside the finished edge, starting and ending a bit radius outside the two stock edges, level with the tangent points, so the round blends into them. E.g. a 10 mm round with a 6 mm bit: Radius 13, Inset −6. (The Origin box includes the bit's own width on a Center line cut, which is why the inset is a whole bit diameter.)
 
 ### A grid of V-grooves
 
