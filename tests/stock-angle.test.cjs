@@ -102,3 +102,16 @@ test('stockSideDeg: two decimals and a true minus sign', () => {
   assert.equal(stockSideDeg(-0.001), '0\u00b0');
   assert.equal(stockSideDeg(90), '90\u00b0');
 });
+
+// The Stock buttons by the Planer's Width, Height and Starting Thickness (and
+// every Total Depth) read Spoilboard Toolbox's stockW, stockL, stockT.
+const stockMmFrom = take('stockMmFrom');
+test('stockMmFrom: the stock size in mm, from metric or imperial', () => {
+  assert.equal(stockMmFrom({ stockW: '249.578', units: 'metric' }, 'stockW'), 249.578);
+  assert.ok(Math.abs(stockMmFrom({ stockL: '24', units: 'imperial' }, 'stockL') - 609.6) < 1e-9);
+  assert.ok(Math.abs(stockMmFrom({ stockT: 0.75, units: 'imperial' }, 'stockT') - 19.05) < 1e-9);
+});
+test('stockMmFrom: unset, zero, negative or unreadable is 0 (no button)', () => {
+  [undefined, null, {}, { stockW: '' }, { stockW: '0' }, { stockW: -5 }, { stockW: 'abc' }]
+    .forEach(s => assert.equal(stockMmFrom(s, 'stockW'), 0, JSON.stringify(s)));
+});
