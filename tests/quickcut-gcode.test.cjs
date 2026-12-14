@@ -4021,15 +4021,17 @@ test('planer spiral from inside: plunges in the middle and ends at the corner, s
   const gen = makeQuickCutGenerator(false).generatePlanerProgram;
   const p = planerBase({ overrun: 0, width: 20, height: 10, bitDiameter: 6, stepoverPct: 50, depth: 1, depthOfCut: 1, pattern: 'spiral' });
   const out = planerCuts(gen(p)), inn = planerCuts(gen(Object.assign({}, p, { spiralFrom: 'inside' })));
-  assert.equal(inn.length, out.length);
-  // Same segments, reversed; outside in starts with a lead in from clear of
-  // the stock (X -3), inside out ends at the lap's corner (X 0).
-  inn.forEach((m, i) => {
+  // Same segments, reversed: outside in starts with a lead in from clear of
+  // the stock (X -3) to the lap's corner (X 0) and on; inside out ends at
+  // the corner and leaves the same way, out to X -3.
+  assert.equal(inn.length, out.length + 1);
+  inn.slice(0, -1).forEach((m, i) => {
     const o = out[out.length - 1 - i];
-    assert.deepEqual([m.x0, m.y0, m.x1, m.y1], [o.x1, o.y1, i === inn.length - 1 ? 0 : o.x0, o.y0]);
+    assert.deepEqual([m.x0, m.y0, m.x1, m.y1], [o.x1, o.y1, i === inn.length - 2 ? 0 : o.x0, o.y0]);
   });
   assert.equal(out[0].x0, -3);
-  assert.deepEqual([inn[inn.length - 1].x1, inn[inn.length - 1].y1], [0, 0]);
+  const last = inn[inn.length - 1];
+  assert.deepEqual([last.x0, last.y0, last.x1, last.y1], [0, 0, -3, 0]);
 });
 
 test('planer wasteboard: zero is always the travel front-left corner, zones follow', () => {
@@ -4612,20 +4614,32 @@ test('planer: edge passes hang over the stock by max(Overrun, bit - stepover); n
   for (const imperial of [false, true]) {
     const k = imperial ? 1 / 25.4 : 1, gen = makeQuickCutGenerator(imperial).generatePlanerProgram;
     for (const [pattern, extra] of [['zigzagY', {}], ['zigzagX', {}], ['zigzagY', { cutDirection: 'climb' }], ['spiral', {}], ['spiral', { spiralFrom: 'inside' }]])
-    for (const bit of [3.175, 12.7, 25.4]) for (const so of [10, 40, 75, 100]) for (const ov of [0, 2, 30])
-    for (const [W, H, origin] of [[100, 80, 'front-left'], [60, 45, 'center'], [41, 9, 'back-right']]) {
+    for (const bit of [3.175, 12.7, 25.4, 50.8]) for (const so of [10, 40, 75, 85, 100]) for (const ov of [0, 2, 30])
+    for (const [W, H, origin] of [[100, 80, 'front-left'], [60, 45, 'center'], [41, 9, 'back-right'], [300, 200, 'front-left'], [5, 300, 'back-left']]) {
       const d = bit * k, r = d / 2, s = d * so / 100, over = ov * k, w = W * k, h = H * k;
-      const g = gen(planerBase({ width: w, height: h, overrun: over, origin, pattern, bitDiameter: d, stepoverPct: so, depth: 1 * k, depthOfCut: 1 * k }, extra));
+      const g = gen(planerBase(Object.assign({ width: w, height: h, overrun: over, origin, pattern, bitDiameter: d, stepoverPct: so, depth: 1 * k, depthOfCut: 1 * k }, extra)));
       const cuts = planerCuts(g.split('(Pass Z')[1] ? g.split('(Pass Z').slice(0, 2).join('(Pass Z') : g);
       const x0 = /right/.test(origin) ? -w : origin === 'center' ? -w / 2 : 0, y0 = /back/.test(origin) ? -h : origin === 'center' ? -h / 2 : 0;
       const label = `${imperial ? 'in' : 'mm'} ${pattern} ${JSON.stringify(extra)} bit ${bit} so ${so} ov ${ov} ${W}x${H} ${origin}`;
       const tol = imperial ? 0.0003 : 0.005;
       // Covered: every grid point of the stock within the bit's radius of a cut.
-      for (let i = 0; i <= 20; i++) for (let j = 0; j <= 20; j++) {
-        const px = x0 + w * i / 20, py = y0 + h * j / 20;
-        assert.ok(cuts.some(m => segDist(px, py, m) <= r + tol), `${label}: (${px}, ${py}) not surfaced`);
+      // A grid, and finely along the edges (where a nub would be).
+      const pts = [];
+      for (let i = 0; i <= 20; i++) for (let j = 0; j <= 20; j++) pts.push([x0 + w * i / 20, y0 + h * j / 20]);
+      for (let i = 0; i <= 400; i++) {
+        pts.push([x0 + w * i / 400, y0], [x0 + w * i / 400, y0 + h], [x0, y0 + h * i / 400], [x0 + w, y0 + h * i / 400]);
       }
-      const hang = Math.max(over, d - s, pattern === 'spiral' ? r * (1 - Math.SQRT1_2) : 0);
+      for (const [px, py] of pts) assert.ok(cuts.some(m => segDist(px, py, m) <= r + tol), `${label}: (${px}, ${py}) not surfaced`);
+      const narrow = (pattern === 'zigzagX' ? h : pattern === 'zigzagY' ? w : Math.min(w, h)) + 2 * (Math.max(over, d - s, pattern === 'spiral' ? r * (1 - Math.SQRT1_2) : 0, imperial ? 0.002 : 0.05) - r) <= 0;
+      if (narrow) {
+        assert.match(g, /^\(One pass down the middle: the stock is narrower than the bit\)$/m, label);
+        // One straight pass per depth: no lap goes round, nothing runs back.
+        assert.ok(cuts.every(m => Math.abs(m.x0 - m.x1) < 1e-9 || Math.abs(m.y0 - m.y1) < 1e-9), label);
+        assert.equal(cuts.filter(m => Math.hypot(m.x1 - m.x0, m.y1 - m.y0) > Math.max(w, h) / 2).length, 1, label);
+        n++;
+        continue;
+      }
+      const hang = Math.max(over, d - s, pattern === 'spiral' ? r * (1 - Math.SQRT1_2) : 0, imperial ? 0.002 : 0.05);
       // In the air (the bit never touches the stock): only short moves, a
       // stepover or a turn, unless Overrun asks to reach farther than the bit.
       if (hang < d - tol) {
@@ -4635,7 +4649,9 @@ test('planer: edge passes hang over the stock by max(Overrun, bit - stepover); n
             const px = m.x0 + t * (m.x1 - m.x0), py = m.y0 + t * (m.y1 - m.y0);
             return Math.hypot(px - Math.max(x0, Math.min(x0 + w, px)), py - Math.max(y0, Math.min(y0 + h, py)));
           }), Math.hypot(cx - (m.x0 + m.x1) / 2, cy - (m.y0 + m.y1) / 2));
-          if (near > r + tol) assert.ok(Math.hypot(m.x1 - m.x0, m.y1 - m.y0) <= 2 * s + tol, `${label}: a ${Math.hypot(m.x1 - m.x0, m.y1 - m.y0)} long cut in the air`);
+          // (A spiral from inside leaves along its first side to clear of the stock.)
+          const leadOut = extra.spiralFrom === 'inside' && Math.abs(m.y0 - m.y1) < 1e-9 && Math.abs(m.x1 - (x0 - over - r)) <= tol;
+          if (near > r + tol && !leadOut) assert.ok(Math.hypot(m.x1 - m.x0, m.y1 - m.y0) <= 2 * s + tol, `${label}: a ${Math.hypot(m.x1 - m.x0, m.y1 - m.y0)} long cut in the air`);
         }
       }
       // The outermost passes across hang over by exactly that (when the stock is wider than the bit).

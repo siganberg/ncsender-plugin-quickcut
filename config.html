@@ -3871,7 +3871,7 @@
                 <div class="qc-row-2">
                   <div class="qc-field qc-plan-overrun-field">
                     <label for="qc-plan-overrun">Overrun</label>
-                    <input class="qc-input" type="text" autocomplete="off" spellcheck="false" data-unit="length" id="qc-plan-overrun" min="0" step="0.1" value="2" title="How far the bit runs past the stock. Each pass starts and ends with the bit’s edge this far clear. The first and last passes across hang over the edge by this or by (100 − Stepover)% of the bit, whichever is more, so they take a stepover like the others.">
+                    <input class="qc-input" type="text" autocomplete="off" spellcheck="false" data-unit="length" id="qc-plan-overrun" min="0" step="0.1" value="2" title="How far the bit runs past the stock. Each zigzag pass starts and ends with the bit’s edge this far clear (a spiral plunges this far clear and feeds in). The first and last passes across hang over the edge by this or by (100 − Stepover)% of the bit, whichever is more, so they take a stepover like the others.">
                   </div>
                   <div class="qc-field">
                     <label for="qc-plan-stepover">Stepover (% of bit)</label>
@@ -17559,7 +17559,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     planer: { name: 'Planer', notes: [
       '<strong>Target Depth</strong> flattens the top: Z0 on the top surface, cutting down <strong>Total Depth</strong>. <strong>Target Thickness</strong>: Z0 on the wasteboard; enter the stock&rsquo;s <strong>Starting Thickness</strong> and Total Depth comes off the top. <strong>Wasteboard Surfacing</strong> covers the machine&rsquo;s whole travel (from grblHAL $130 / $131). With <strong>Bit Edge Past Travel</strong> on, the bit&rsquo;s center goes to the travel&rsquo;s edge, so its edge surfaces a bit radius past it: all of the bed it can reach. Turn it off when a frame, clamp or stop is that close, and the bit&rsquo;s edge stays inside the travel. It works out where that travel is in machine coordinates from the homing settings: 0 to the travel on an axis that homes to its minimum with $22 &ldquo;Set machine origin to 0&rdquo;, otherwise minus the travel to 0, as on most grbl machines. With hard limits on ($21), grblHAL keeps moves the homing pull-off ($27) clear of the switches, so the travel is that much shorter at those ends. Home the machine first: QuickCut then checks where X0 Y0 is and fits the path to the travel from there. The hint shows the range it found.',
       '<strong>Pattern</strong>: zigzag strokes along Y or X, or a spiral from the outside in. <strong>Stepover</strong> is the % of the bit each stroke moves over.',
-      '<strong>Overrun</strong> carries the cut past every edge so the boundary is flat too: each pass starts and ends with the bit’s edge that far clear of the stock, and the first and last passes across hang over the edge by Overrun or by (100 − Stepover)% of the bit, whichever is more, so they take a stepover like the rest instead of running beside the stock. The Origin picks which corner of the region (before overrun) is X0 Y0.',
+      '<strong>Overrun</strong> carries the cut past every edge so the boundary is flat too: each zigzag pass starts and ends with the bit’s edge that far clear of the stock (a spiral plunges that far clear and feeds in), and the first and last passes across hang over the edge by Overrun or by (100 − Stepover)% of the bit, whichever is more, so they take a stepover like the rest instead of running beside the stock. The Origin picks which corner of the region (before overrun) is X0 Y0.',
       'With a keepout zone on (ncSender Pro&rsquo;s, or the ATCi tool rack&rsquo;s in the firmware), <strong>Wasteboard Surfacing</strong> shows <strong>Avoid Keepout Zone</strong>: the surfacing leaves out each zone plus the bit radius and 3&nbsp;mm (1/8&nbsp;in), cutting the rest of the bed around them, and lifts to machine safe Z before crossing to the next area. A zone outside the machine&rsquo;s travel is named as not avoided. Once the machine is homed, the program is made from where X0&nbsp;Y0 is then (homing&rsquo;s pull-off often leaves it a few mm in from the corner), so the travel and the zones line up; don&rsquo;t move X0&nbsp;Y0 before running it.' ] },
     jointer: { name: 'Jointer', notes: [
       'Makes a straight reference edge: takes <strong>Trim Width</strong> off the edge <strong># of Trims</strong> times, along <strong>Trim Axis</strong>, for <strong>Length</strong> plus <strong>Overrun</strong> at each end.',
@@ -20798,6 +20798,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         // From the middle out, the first lap (four legs) cuts the full width.
         lines.push('G1 X' + pts[i][0].toFixed(xyDp) + ' Y' + pts[i][1].toFixed(xyDp) + ' F' + (i <= 4 && firstFeed ? firstFeed : feedRate));
       }
+      // Out along the first side to clear of the stock (its corner is inside it).
+      if (o.leadX != null && o.leadX < startX - 1e-9) lines.push('G1 X' + o.leadX.toFixed(xyDp) + ' Y' + startY.toFixed(xyDp) + ' F' + feedRate);
     }
 
     function emitSpiral(lines, startX, startY, cutW, cutH, step, feedRate, firstFeed) {
@@ -20890,9 +20892,18 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       // beside the stock. A spiral's laps turn at corners inside the stock,
       // so its bit hangs over at least 0.29 of its radius: enough to reach
       // the stock's corners.
+      // At least a hair over, so rounding never leaves the edge a sliver short.
       var hang = Math.max(overrun, (bitDiameter || 0) - stepoverDist,
-        pattern === 'spiral' ? (bitDiameter || 0) / 2 * (1 - Math.SQRT1_2) + 1e-6 : 0);
+        pattern === 'spiral' ? (bitDiameter || 0) / 2 * (1 - Math.SQRT1_2) + 1e-6 : 0, isImperial ? 0.002 : 0.05);
       var across = isWasteboard ? 0 : hang - (bitDiameter || 0) / 2;
+      // Stock narrower across than the bit's reach: one pass down its middle
+      // (a spiral runs it along the longer side, straight).
+      var crossLen = pattern === 'zigzagX' ? height : pattern === 'zigzagY' ? width : Math.min(width, height);
+      var narrow = !isWasteboard && crossLen + 2 * across <= 0;
+      if (narrow && pattern === 'spiral') {
+        pattern = width >= height ? 'zigzagX' : 'zigzagY';
+        fromInside = false;
+      }
       var clearX = pattern === 'zigzagX' ? clear : across;
       var clearY = pattern === 'zigzagY' ? clear : across;
       var startX = bl.x - clearX;
@@ -20970,10 +20981,11 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
         if (pastTravel) extras.push('Bit center to the travel\'s edge: its edge cuts up to ' + +(bitDiameter / 2).toFixed(4) + unitsLabel + ' past it');
       }
       if (!isWasteboard) extras.push('Overrun: ' + overrun + unitsLabel + ' (cut area ' + +cutW.toFixed(4) + ' x ' + +cutH.toFixed(4) + ')');
-      if (!isWasteboard) extras.push('First and last pass: the bit hangs ' + +hang.toFixed(isImperial ? 4 : 3) + unitsLabel + ' past the stock');
+      if (narrow) extras.push('One pass down the middle: the stock is narrower than the bit');
+      else if (!isWasteboard) extras.push('First and last pass: the bit hangs ' + +hang.toFixed(isImperial ? 4 : 3) + unitsLabel + ' past the stock');
       if (isThickness) {
-        extras.push('Starting Thickness: ' + startingThickness + unitsLabel +
-                    ', Target Thickness: ' + (startingThickness - depth) + unitsLabel);
+        extras.push('Starting Thickness: ' + +(+startingThickness).toFixed(isImperial ? 4 : 3) + unitsLabel +
+                    ', Target Thickness: ' + +(startingThickness - depth).toFixed(isImperial ? 4 : 3) + unitsLabel);
         extras.push('Amount to Remove: ' + depth + unitsLabel + ', Step: ' + depthOfCut + unitsLabel);
       } else {
         extras.push('Depth: ' + depth + unitsLabel + ', Step: ' + depthOfCut + unitsLabel);
@@ -21057,9 +21069,11 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
           // so lift to machine safe Z first (the startup block already did
           // for the first area).
           if (keepoutsHit.length && (ai > 0 || currentDepth > 0)) lines.push(machineSafeZLine(params));
-          // A spiral on stock starts inside its edges: it plunges clear of the
-          // stock, Overrun before it, and feeds in along its first side.
-          var plungeX = !isWasteboard && pattern === 'spiral' && !fromInside ? Math.min(a.x, bl.x - clear) : a.x;
+          // A spiral on stock turns inside its edges: from the outside in it
+          // plunges clear of the stock, Overrun before it, and feeds in along
+          // its first side; from the inside out it leaves the same way.
+          var leadX = !isWasteboard && pattern === 'spiral' ? Math.min(a.x, bl.x - clear) : a.x;
+          var plungeX = fromInside ? a.x : leadX;
           lines.push('G0 X' + plungeX.toFixed(xyDp) + ' Y' + a.y.toFixed(xyDp));
           lines.push('G0 Z' + safeHopWork);
           // In thickness mode approach plunge from just above the previous
@@ -21073,7 +21087,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
             lines.push('G0 Z' + approachZ);
             lines.push('G1 Z' + z.toFixed(3) + ' F' + plungeFeedRate);
           }
-          if (fromInside) emitSpiralFromInside(lines, a.x, a.y, a.w, a.h, lapStep, feedRate, { approach: approachZ, z: z.toFixed(3), plunge: plungeFeedRate }, firstFeed);
+          if (fromInside) emitSpiralFromInside(lines, a.x, a.y, a.w, a.h, lapStep, feedRate, { approach: approachZ, z: z.toFixed(3), plunge: plungeFeedRate, leadX: leadX }, firstFeed);
           else emitPlanerLap(lines, pattern, a.x, a.y, a.w, a.h, lapStep, feedRate,
             cutDirection === 'both' ? null : { climb: cutDirection === 'climb', hop: safeHopWork, approach: approachZ, z: z.toFixed(3), plunge: plungeFeedRate }, firstFeed, maxTurn);
           lines.push('G0 Z' + safeHopWork);
