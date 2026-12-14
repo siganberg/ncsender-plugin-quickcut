@@ -4,12 +4,16 @@
   "description": "ncSender QuickCut plugin — g-code for rectangles, circles, planer, jointer, and cutter ops",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/*.test.cjs"
+    "test": "node .scripts/inline.cjs --check && node --test tests/*.test.cjs",
+    "inline": "node .scripts/inline.cjs"
   },
   "author": "ncSender",
   "license": "GPL-3.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/siganberg/ncsender-plugin-quickcut"
+  },
+  "devDependencies": {
+    "ncsender-feeds": "github:tmuka/ncsender-feeds#v0.2.0"
   }
 }

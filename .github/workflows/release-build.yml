@@ -22,6 +22,9 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Install ncsender-feeds (dev dependency)
+        run: npm ci
+
       - name: Run tests
         run: npm test
 
@@ -53,8 +56,9 @@ jobs:
           # Create a temporary directory for the plugin
           mkdir -p "tmp/$PLUGIN_ID"
 
-          # Copy all files except .git, .github, .scripts, dist, and latest_release.md
-          rsync -av --exclude='.git' --exclude='.github' --exclude='.scripts' --exclude='dist' --exclude='latest_release.md' --exclude='tmp' ./ "tmp/$PLUGIN_ID/"
+          # Copy all files except .git, .github, .scripts, dist, latest_release.md and
+          # node_modules (ncsender-feeds is already pasted into config.html)
+          rsync -av --exclude='.git' --exclude='.github' --exclude='.scripts' --exclude='dist' --exclude='latest_release.md' --exclude='tmp' --exclude='node_modules' ./ "tmp/$PLUGIN_ID/"
 
           # Create zip from the temporary directory
           cd tmp
