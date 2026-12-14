@@ -12233,7 +12233,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
   // Total Depth puts it in. Hidden otherwise.
   var STOCK_DEPTH_IDS = ['qc-rect-depth', 'qc-circ-depth', 'qc-poly-depth', 'qc-slt-depth', 'qc-drl-depth', 'qc-join-depth', 'qc-cut-depth'];
   async function wireStockDepth() {
-    var mm = 0, size = { w: 0, l: 0 }, sides = [];
+    var mm = 0, size = { w: 0, l: 0 }, sides = [], zero = '';
     try {
       var plugins = await readJson('/api/plugins');
       var sbt = (plugins || []).filter(function(p) { return p.id === 'com.tmuka.spoilboard-toolbox'; })[0];
@@ -12242,16 +12242,42 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       mm = stockMmFrom(s, 'stockT');
       size = { w: stockMmFrom(s, 'stockW'), l: stockMmFrom(s, 'stockL') };
       sides = stockSidesFrom(s);
+      zero = s && s.stockOn && typeof s.stockZero === 'string' ? s.stockZero : '';
     } catch (e) { return; }
     if (sides.length) wireStockAngle(sides);
     var shownOf = function(v) { return roundDisplay(mmToDisplay(v)) + ' ' + state.unitLabel; };
     var turned = sides.some(function(sd) { return sd.deg; });
     var TURNED = turned ? ' The stock sits at an angle there, so its sides don\u2019t run along X and Y: the area here is ' +
       'square to the machine.' : '';
+    // Where Spoilboard Toolbox puts X0 Y0 on the stock: a corner or the
+    // center sets the Planer's Origin to match, so the area lies on the
+    // stock; anything else (an edge's middle, the program's origin) and a
+    // turned stock get a note on the field, seen on a touch screen too.
+    var planerZero = ORIGIN_CORNERS.indexOf(zero) >= 0;
+    var zeroName = zero === 'center' ? 'center' : /-center$/.test(zero) ? zero.split('-')[0] + ' edge\u2019s middle' : zero + ' corner';
+    var zeroAt = zero === 'program' ? 'the program\u2019s origin on the stock' : 'the stock\u2019s ' + zeroName;
+    var ORIGIN = planerZero ? ' Origin follows: Spoilboard Toolbox puts X0 Y0 at the stock\u2019s ' + zeroName + '.' : '';
+    var afterSize = function(input) {
+      var notes = [], warn = false, origin = $('qc-plan-origin');
+      if (planerZero && origin && origin.value !== zero) {
+        setOriginPickerValue('qc-plan-origin', zero);
+        origin.dispatchEvent(new Event('change', { bubbles: true }));
+        notes.push('Origin set to the stock\u2019s ' + zeroName + ', where Spoilboard Toolbox puts X0 Y0.');
+      } else if (zero && !planerZero) {
+        warn = true;
+        notes.push('Spoilboard Toolbox puts X0 Y0 at ' + zeroAt + ', which isn\u2019t a Planer Origin: ' +
+          'set Origin to where X0 Y0 really is on the stock.');
+      }
+      if (turned) {
+        warn = true;
+        notes.push('The stock sits at an angle in Spoilboard Toolbox: this area is square to the machine, so it won\u2019t cover the stock\u2019s corners.');
+      }
+      if (notes.length) showTooltip(input, notes.join(' '), warn ? '#b45309' : '#37474f', true);
+    };
     if (size.w > 0) addStockButton('qc-plan-width', size.w, 'Width (X) = ' + shownOf(size.w) +
-      ', the stock\u2019s Width X in Spoilboard Toolbox.' + TURNED, 'Use the stock width from Spoilboard Toolbox, ' + shownOf(size.w));
+      ', the stock\u2019s Width X in Spoilboard Toolbox.' + ORIGIN + TURNED, 'Use the stock width from Spoilboard Toolbox, ' + shownOf(size.w), afterSize);
     if (size.l > 0) addStockButton('qc-plan-height', size.l, 'Height (Y) = ' + shownOf(size.l) +
-      ', the stock\u2019s Length Y in Spoilboard Toolbox.' + TURNED, 'Use the stock length from Spoilboard Toolbox, ' + shownOf(size.l));
+      ', the stock\u2019s Length Y in Spoilboard Toolbox.' + ORIGIN + TURNED, 'Use the stock length from Spoilboard Toolbox, ' + shownOf(size.l), afterSize);
     if (!(mm > 0)) return;
     var shown = shownOf(mm);
     addStockButton('qc-plan-start-thickness', mm, 'Starting Thickness = ' + shown + ', the stock thickness in Spoilboard Toolbox.',
@@ -12267,8 +12293,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
     return v > 0 ? v * (s.units === 'imperial' ? 25.4 : 1) : 0;
   }
   // A small Stock button in a field's label that puts mm (shown in the
-  // dialog's units) in the field.
-  function addStockButton(id, mm, title, aria) {
+  // dialog's units) in the field, then calls after(input) if given.
+  function addStockButton(id, mm, title, aria, after) {
     var input = $(id), label = input && ROOT.querySelector('label[for="' + id + '"]');
     if (!label) return;
     var b = document.createElement('button');
@@ -12283,6 +12309,7 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       input.value = roundDisplay(mmToDisplay(mm));
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
+      if (after) after(input);
     });
     label.appendChild(b);
   }
