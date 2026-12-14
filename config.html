@@ -4610,7 +4610,7 @@
     // Cutter and Circle too: a Chamfer drawing left on them (another Edge
     // picked on the Chamfer tab) goes.
     if (target === 'cutter') updateCutterPreview();
-    if (target === 'corner') updateCornerPreview();
+    if (target === 'corner') { updateCornerHint(); updateCornerPreview(); }
     if (target === 'circle') updateCirclePreview();
     if (target === 'rectangle') updateRectanglePreview();
     if (target === 'polygon') updatePolygonPreview();
@@ -11521,6 +11521,10 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       $(id).addEventListener('input', function() { updateCornerHint(); updateCornerPreview(); });
       $(id).addEventListener('change', function() { updateCornerHint(); updateCornerPreview(); });
     });
+    // The offcut note depends on the bit too (the Tool card is shared).
+    ['input', 'change'].forEach(function(ev) {
+      $('qc-bit').addEventListener(ev, function() { if ($('qc-cor-hint').closest('.qc-content.active')) updateCornerHint(); });
+    });
     ['qc-cor-depth', 'qc-cor-step'].forEach(function(id) {
       $(id).addEventListener('input', updateCornerSide);
       $(id).addEventListener('change', updateCornerSide);
@@ -17857,7 +17861,8 @@ if (typeof window !== 'undefined') window.NcUnitInput = NcUnitInput;
       HELP_CHAMFER + ' On Cutter, the chamfer bevels the edge of the piece you kept, along the cut, out and back: keep the XY zero edge, Target Size and Cutting Length the cut used; <strong>Cut Bit</strong> is the cut&rsquo;s width.' ] },
     corner: { name: 'Corner Radius', notes: [
       'Rounds one square corner of the stock to <strong>Radius</strong>, as a rounded rectangle&rsquo;s corner. Zero X and Y on that corner (tap it in the top view to pick it) and Z on top of the stock; the stock runs away from the corner.',
-      'Like an Arc Slot&rsquo;s center line: one arc about the radius&rsquo;s center per depth pass, <strong>Finish Pass</strong> outside the radius, so a corner bigger than the slot comes off as a loose offcut on the last one (a smaller one is all milled away). Then one slim pass at full depth (always Conventional on Both Ways) takes the Finish Pass off for a clean edge (0: none). Each arc starts and ends beside the stock, with a short lead in and out, so every plunge is in the air. ' + HELP_DEPTH,
+      'Like an Arc Slot&rsquo;s center line: one arc about the radius&rsquo;s center per depth pass, <strong>Finish Pass</strong> outside the radius, so a corner bigger than the slot comes off as a loose offcut on the last one (a smaller one is all milled away). Then one slim pass at full depth (always Conventional on Both Ways) takes the Finish Pass off for a clean edge (0: none). Each arc starts and ends beside the stock, with a short lead in and out, so every plunge is in the air. ' +
+      'Zero Z on the top of the stock: Z0 is its top surface, and <strong>Total Depth</strong> is measured down from it, in passes no deeper than <strong>Depth of Cut</strong>. To cut right through, make Total Depth a little more than the stock is thick. Each pass plunges straight down beside the stock, no faster than the <strong>Plunge Rate</strong>.',
       '<strong>Conventional</strong> is the safer default; <strong>Climb</strong> leaves a cleaner edge but needs a rigid machine. <strong>Both Ways</strong> alternates the depth passes, each starting where the last ended (every other one climbs). Tap the arc in the top view to switch.' ] },
     measure: { name: 'Measure Pattern Angle', notes: [
       'Zero X and Y on a point on the line you want to follow. Then type the work coordinates of a second point on the same line, or jog there and press <strong>Grab Current</strong>.',
