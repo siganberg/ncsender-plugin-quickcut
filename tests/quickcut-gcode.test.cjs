@@ -796,10 +796,13 @@ test('planer overrun extends the cut area past every edge', () => {
     width: 40, height: 30, overrun: 5, origin: 'front-left',
     pattern: 'zigzagY', depth: 1, depthOfCut: 1
   }));
-  // Overrun is from the 6 mm bit's edge: start 5 + 3 out from (0,0).
-  assert.match(gcode, /G0 X-8\.000 Y-8\.000/);
+  // Along the passes (Y) Overrun is from the 6 mm bit's edge: 5 + 3 out.
+  // Across them (X) the first pass hangs 5 over the edge (more than the
+  // bit's 60% not stepped over, 3.6): its center 2 out.
+  assert.match(gcode, /G0 X-2\.000 Y-8\.000/);
+  assert.match(gcode, /^\(First and last pass: the bit hangs 5mm past the stock\)$/m);
   // Cut extends to -8 + (30 + 8*2) = 38 in Y — top of extended region.
-  assert.match(gcode, /G1 Y38\.000/);
+  assert.match(gcode, /^G[123] .*Y38\.000/m);
 });
 
 test('planer spiral pattern spirals outside-in', () => {
@@ -3988,8 +3991,9 @@ test('planer conventional along Y: every pass runs -Y, lifting between passes', 
   const gen = makeQuickCutGenerator(false).generatePlanerProgram;
   const gcode = gen(planerBase({ overrun: 0, width: 20, height: 10, bitDiameter: 10, stepoverPct: 50, depth: 1, depthOfCut: 1, cutDirection: 'conventional' }));
   const passes = planerCuts(gcode).filter((m) => m.x0 === m.x1);
-  // 20 + 2 radii wide at a 5 mm stepover.
-  assert.equal(passes.length, 7);
+  // The first and last hang 5 mm (half the bit) over the 20 mm stock's
+  // edges: centers at 0, 5, 10, 15, 20.
+  assert.equal(passes.length, 5);
   for (const m of passes) assert.ok(m.y1 < m.y0, JSON.stringify(m));
   assert.match(gcode, /^\(Cut direction: conventional/m);
   // No stepover moves while cutting: each pass starts from a lift.
@@ -4000,7 +4004,7 @@ test('planer climb along X: every pass runs -X', () => {
   const gen = makeQuickCutGenerator(false).generatePlanerProgram;
   const gcode = gen(planerBase({ overrun: 0, width: 20, height: 10, bitDiameter: 10, stepoverPct: 50, depth: 1, depthOfCut: 1, pattern: 'zigzagX', cutDirection: 'climb' }));
   const passes = planerCuts(gcode).filter((m) => m.y0 === m.y1);
-  assert.equal(passes.length, 5);
+  assert.equal(passes.length, 3);
   for (const m of passes) assert.ok(m.x1 < m.x0, JSON.stringify(m));
 });
 
@@ -4010,7 +4014,7 @@ test('planer both ways is the zigzag (unchanged by default)', () => {
   const b = gen(planerBase({ overrun: 0, width: 20, height: 10, bitDiameter: 10, stepoverPct: 50, depth: 1, depthOfCut: 1, cutDirection: 'both' }));
   assert.equal(a, b);
   const dirs = planerCuts(a).filter((m) => m.x0 === m.x1).map((m) => Math.sign(m.y1 - m.y0));
-  assert.deepEqual(dirs, [1, -1, 1, -1, 1, -1, 1]);
+  assert.deepEqual(dirs, [1, -1, 1, -1, 1]);
 });
 
 test('planer spiral from inside: plunges in the middle and ends at the corner, same path reversed', () => {
@@ -4018,12 +4022,14 @@ test('planer spiral from inside: plunges in the middle and ends at the corner, s
   const p = planerBase({ overrun: 0, width: 20, height: 10, bitDiameter: 6, stepoverPct: 50, depth: 1, depthOfCut: 1, pattern: 'spiral' });
   const out = planerCuts(gen(p)), inn = planerCuts(gen(Object.assign({}, p, { spiralFrom: 'inside' })));
   assert.equal(inn.length, out.length);
-  // Same segments, reversed.
+  // Same segments, reversed; outside in starts with a lead in from clear of
+  // the stock (X -3), inside out ends at the lap's corner (X 0).
   inn.forEach((m, i) => {
     const o = out[out.length - 1 - i];
-    assert.deepEqual([m.x0, m.y0, m.x1, m.y1], [o.x1, o.y1, o.x0, o.y0]);
+    assert.deepEqual([m.x0, m.y0, m.x1, m.y1], [o.x1, o.y1, i === inn.length - 1 ? 0 : o.x0, o.y0]);
   });
-  assert.deepEqual([inn[inn.length - 1].x1, inn[inn.length - 1].y1], [-3, -3]);
+  assert.equal(out[0].x0, -3);
+  assert.deepEqual([inn[inn.length - 1].x1, inn[inn.length - 1].y1], [0, 0]);
 });
 
 test('planer wasteboard: zero is always the travel front-left corner, zones follow', () => {
@@ -4193,8 +4199,14 @@ test('planer zigzag turnarounds are rounded: tangent everywhere, true arcs, no f
 
 test('planer: the first pass of each lap, cutting the full bit width, runs at 70% feed', () => {
   const gen = makeQuickCutGenerator(false).generatePlanerProgram;
+  // On stock the first pass hangs over the edge and takes a stepover: full feed.
   for (const [pattern, cutDirection] of [['zigzagX', 'both'], ['zigzagY', 'both'], ['zigzagX', 'climb'], ['spiral', 'both']]) {
     const g = gen(planerBase({ mode: 'depth', overrun: 0, width: 200, height: 100, pattern, cutDirection, bitDiameter: 20, stepoverPct: 40, depth: 2, depthOfCut: 1, feedRate: 7500 }));
+    assert.ok(!/First pass at/.test(g) && !/F5250/.test(g), pattern);
+  }
+  // Wasteboard has nothing past the travel to hang over.
+  for (const [pattern, cutDirection] of [['zigzagX', 'both'], ['zigzagY', 'both'], ['zigzagX', 'climb'], ['spiral', 'both']]) {
+    const g = gen(planerBase({ mode: 'wasteboard', overrun: 0, width: 200, height: 100, pattern, cutDirection, bitDiameter: 20, stepoverPct: 40, depth: 2, depthOfCut: 1, feedRate: 7500 }));
     assert.match(g, /^\(First pass at 70% feed \[5250mm\/min\]: it cuts the full bit width\)$/m);
     // Per depth: the first cutting move(s) at 5250, then 7500.
     const passes = g.split('(Pass Z').slice(1);
@@ -4207,7 +4219,7 @@ test('planer: the first pass of each lap, cutting the full bit width, runs at 70
     }
   }
   // A stepover of 70% or more is near full width anyway: no change.
-  const wide = gen(planerBase({ overrun: 0, width: 200, height: 100, bitDiameter: 20, stepoverPct: 75, depth: 1, depthOfCut: 1, feedRate: 7500 }));
+  const wide = gen(planerBase({ mode: 'wasteboard', overrun: 0, width: 200, height: 100, bitDiameter: 20, stepoverPct: 75, depth: 1, depthOfCut: 1, feedRate: 7500 }));
   assert.ok(!/First pass at/.test(wide) && !/F5250/.test(wide));
 });
 
@@ -4584,4 +4596,61 @@ test('config.html carries the same ASCII pass as lib/quickcut-gcode.cjs', () => 
   assert.equal(chunk(html), chunk(lib));
   assert.match(lib, /api\[k\] = asciiOnly\(api\[k\]\)/);
   assert.match(html, /api\[k\] = asciiOnly\(api\[k\]\)/);
+});
+
+// Target Depth / Thickness: the first and last passes across hang over the
+// stock by Overrun or (100 - Stepover)% of the bit, whichever is more, so
+// no whole pass runs in the air beside the stock, and the stock is still
+// surfaced edge to edge. Simulated on a grid.
+test('planer: edge passes hang over the stock by max(Overrun, bit - stepover); none in the air; stock covered', () => {
+  const segDist = (px, py, m) => {
+    const dx = m.x1 - m.x0, dy = m.y1 - m.y0, L2 = dx * dx + dy * dy;
+    const t = L2 ? Math.max(0, Math.min(1, ((px - m.x0) * dx + (py - m.y0) * dy) / L2)) : 0;
+    return Math.hypot(px - (m.x0 + t * dx), py - (m.y0 + t * dy));
+  };
+  let n = 0;
+  for (const imperial of [false, true]) {
+    const k = imperial ? 1 / 25.4 : 1, gen = makeQuickCutGenerator(imperial).generatePlanerProgram;
+    for (const [pattern, extra] of [['zigzagY', {}], ['zigzagX', {}], ['zigzagY', { cutDirection: 'climb' }], ['spiral', {}], ['spiral', { spiralFrom: 'inside' }]])
+    for (const bit of [3.175, 12.7, 25.4]) for (const so of [10, 40, 75, 100]) for (const ov of [0, 2, 30])
+    for (const [W, H, origin] of [[100, 80, 'front-left'], [60, 45, 'center'], [41, 9, 'back-right']]) {
+      const d = bit * k, r = d / 2, s = d * so / 100, over = ov * k, w = W * k, h = H * k;
+      const g = gen(planerBase({ width: w, height: h, overrun: over, origin, pattern, bitDiameter: d, stepoverPct: so, depth: 1 * k, depthOfCut: 1 * k }, extra));
+      const cuts = planerCuts(g.split('(Pass Z')[1] ? g.split('(Pass Z').slice(0, 2).join('(Pass Z') : g);
+      const x0 = /right/.test(origin) ? -w : origin === 'center' ? -w / 2 : 0, y0 = /back/.test(origin) ? -h : origin === 'center' ? -h / 2 : 0;
+      const label = `${imperial ? 'in' : 'mm'} ${pattern} ${JSON.stringify(extra)} bit ${bit} so ${so} ov ${ov} ${W}x${H} ${origin}`;
+      const tol = imperial ? 0.0003 : 0.005;
+      // Covered: every grid point of the stock within the bit's radius of a cut.
+      for (let i = 0; i <= 20; i++) for (let j = 0; j <= 20; j++) {
+        const px = x0 + w * i / 20, py = y0 + h * j / 20;
+        assert.ok(cuts.some(m => segDist(px, py, m) <= r + tol), `${label}: (${px}, ${py}) not surfaced`);
+      }
+      const hang = Math.max(over, d - s, pattern === 'spiral' ? r * (1 - Math.SQRT1_2) : 0);
+      // In the air (the bit never touches the stock): only short moves, a
+      // stepover or a turn, unless Overrun asks to reach farther than the bit.
+      if (hang < d - tol) {
+        for (const m of cuts) {
+          const cx = Math.max(x0, Math.min(x0 + w, (m.x0 + m.x1) / 2)), cy = Math.max(y0, Math.min(y0 + h, (m.y0 + m.y1) / 2));
+          const near = Math.min(...[0, 0.25, 0.5, 0.75, 1].map(t => {
+            const px = m.x0 + t * (m.x1 - m.x0), py = m.y0 + t * (m.y1 - m.y0);
+            return Math.hypot(px - Math.max(x0, Math.min(x0 + w, px)), py - Math.max(y0, Math.min(y0 + h, py)));
+          }), Math.hypot(cx - (m.x0 + m.x1) / 2, cy - (m.y0 + m.y1) / 2));
+          if (near > r + tol) assert.ok(Math.hypot(m.x1 - m.x0, m.y1 - m.y0) <= 2 * s + tol, `${label}: a ${Math.hypot(m.x1 - m.x0, m.y1 - m.y0)} long cut in the air`);
+        }
+      }
+      // The outermost passes across hang over by exactly that (when the stock is wider than the bit).
+      if (pattern !== 'spiral') {
+        const crossW = pattern === 'zigzagX' ? h : w, lo = pattern === 'zigzagX' ? y0 : x0;
+        if (crossW + 2 * (hang - r) > 0) {
+          const pos = cuts.filter(m => pattern === 'zigzagX' ? Math.abs(m.y0 - m.y1) < 1e-9 : Math.abs(m.x0 - m.x1) < 1e-9).map(m => pattern === 'zigzagX' ? m.y0 : m.x0);
+          // (Y words of the zigzag keep 3 decimals in inches too.)
+          const pt = imperial ? 0.0006 : tol;
+          assert.ok(Math.abs(Math.min(...pos) - (lo - (hang - r))) <= pt, `${label}: first pass at ${Math.min(...pos)}`);
+          assert.ok(Math.abs(Math.max(...pos) - (lo + crossW + (hang - r))) <= pt, `${label}: last pass at ${Math.max(...pos)}`);
+        }
+      }
+      n++;
+    }
+  }
+  assert.ok(n > 1000);
 });
