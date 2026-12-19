@@ -4052,6 +4052,12 @@
                     <input class="qc-input" type="text" autocomplete="off" spellcheck="false" data-unit="length" id="qc-cut-step" min="0.001" step="0.01" value="5" required title="How deep each pass goes. Passes repeat until Total Depth is reached.">
                   </div>
                 </div>
+                <div class="qc-row-2">
+                  <div class="qc-field">
+                    <label for="qc-cut-finish">Finish Pass</label>
+                    <input class="qc-input" type="text" autocomplete="off" spellcheck="false" data-unit="length" id="qc-cut-finish" min="0" step="0.01" value="0.3" title="Left on the kept edge by the depth passes, then taken off in one slim conventional pass at full depth, so the edge has no step between passes. 0: no finishing pass. Less than the bit's radius.">
+                  </div>
+                </div>
                 <div class="qc-field">
                   <label>Cut Direction</label>
                   <div class="qc-seg qc-seg--3" id="qc-cut-dir" role="radiogroup" aria-label="Cut Direction">
@@ -5289,6 +5295,7 @@
         'qc-cor-depth':     { min: 0.001, max: 20,  label: 'Total Depth' },
         'qc-cor-step':      { min: 0.001, max: 20,  label: 'Depth of Cut' },
         'qc-cor-finish':    { min: 0,     max: 0.12, label: 'Finish Pass' },
+        'qc-cut-finish':    { min: 0,     max: 0.12, label: 'Finish Pass' },
         // Polygon
         'qc-poly-sides':    { min: 3,     max: 12,  label: 'Sides', integer: true },
         'qc-poly-diameter': { min: 0.004, max: 200, label: 'Diameter' },
@@ -5461,6 +5468,7 @@
       'qc-cor-depth':     { min: 0.01, max: 500,  label: 'Total Depth' },
       'qc-cor-step':      { min: 0.01, max: 500,  label: 'Depth of Cut' },
       'qc-cor-finish':    { min: 0,    max: 3,    label: 'Finish Pass' },
+      'qc-cut-finish':    { min: 0,    max: 3,    label: 'Finish Pass' },
       // Polygon
       'qc-poly-sides':    { min: 3,    max: 12,   label: 'Sides', integer: true },
       'qc-poly-diameter': { min: 0.1,  max: 5000, label: 'Diameter' },
@@ -5736,7 +5744,7 @@
       var tTot = okNum('qc-' + tabDepth[1] + '-depth');
       if (isFinite(tTot) && n >= tTot) return 'Tab Height must be less than Total Depth (' + tTot + ')';
     }
-    if (id === 'qc-cor-finish') {
+    if (id === 'qc-cor-finish' || id === 'qc-cut-finish') {
       var cBit = okNum('qc-bit');
       if (isFinite(cBit) && n >= cBit / 2) return 'Finish Pass must be less than the bit radius (' + roundDisplay(cBit / 2) + ')';
     }
@@ -6616,7 +6624,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   // V or tip angles stay errors when blank: 0 would be a bad cut there.
   function zeroWhenBlank(id) {
     return /^qc-(circ|rect|poly|slt|key|drl)-(inset|inset-y|pattern-angle|pattern-start-angle|start-angle)$/.test(id)
-      || id === 'qc-slt-angle' || id === 'qc-cor-finish';
+      || id === 'qc-slt-angle' || id === 'qc-cor-finish' || id === 'qc-cut-finish';
   }
   function fillBlankZero(el) {
     if (!el.id || !zeroWhenBlank(el.id) || el.disabled || el.readOnly || String(el.value).trim()) return false;
@@ -7100,6 +7108,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       origin:        $('qc-cut-origin').value,
       depth:         num('qc-cut-depth', 0),
       depthOfCut:    num('qc-cut-step', 0),
+      finishAllowance: num('qc-cut-finish', 0),
       chamfer:       readChamferForm('cut'),
       isImperial:      state.isImperial,
       hopCeilingMm:  hopCeilingMm(),
@@ -10316,6 +10325,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     if (cut.origin)                 $('qc-cut-origin').value    = cut.origin;
     if (cut.depth != null)          $('qc-cut-depth').value     = roundDisplay(mmToDisplay(cut.depth));
     if (cut.depthOfCut != null)     $('qc-cut-step').value      = roundDisplay(mmToDisplay(cut.depthOfCut));
+    if (cut.finishAllowance != null) $('qc-cut-finish').value   = roundDisplay(mmToDisplay(cut.finishAllowance));
 
     var cor = saved.corner || {};
     if (cor.corner)                 $('qc-cor-corner').value    = cor.corner;
@@ -10618,7 +10628,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
         cutDirection:  params.cutDirection,
         origin:        params.origin,
         depth:         displayToMm(params.depth),
-        depthOfCut:    displayToMm(params.depthOfCut)
+        depthOfCut:    displayToMm(params.depthOfCut),
+        finishAllowance: displayToMm(params.finishAllowance)
       };
     } else if (params.shape === 'corner') {
       body.corner = {
@@ -21625,8 +21636,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     function generateCutterProgram(params) {
       if (params.chamfer && params.chamfer.width > 0) return generateCutterChamferProgram(params);
       var unitsLabel = isImperial ? 'inch' : 'mm';
-      var feedAxis = params.axis || 'x';
-      var target = params.targetSize || 0;
+      var feedAxis = params.axis || 'x';           // tool travel direction
+      var target = params.targetSize || 0;          // perpendicular-axis final dim
       var cuttingLength = params.cuttingLength || 0;
       var cutDirection = params.cutDirection || 'conventional';
       var origin = params.origin || (feedAxis === 'x' ? 'front' : 'left');
@@ -21636,15 +21647,31 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       var feedRate = params.feedRate, plungeFeedRate = params.plungeFeedRate;
 
       var perpAxis = feedAxis === 'x' ? 'y' : 'x';
+      // Origin front/left → material on +perp side, cut line at +target+r.
+      // Origin back/right → material on -perp side, cut line at -(target+r).
       var perpDir = (origin === 'front' || origin === 'left') ? 1 : -1;
       var cutPos = perpDir * (target + bitRadius);
+      // Finish Pass: the depth passes run this much further into the waste,
+      // then one pass at full depth on the cut line takes it off the kept
+      // edge, so it's cut in one go: depth passes that deflect differently
+      // (Both Ways alternates climb and conventional) leave no step on it.
+      // That pass is conventional. It must be less than the bit's radius.
+      var finish = Math.max(0, params.finishAllowance || 0);
+      var finishBad = finish > 0 && !(finish < bitRadius);
+      if (finishBad) finish = 0;
+      var roughPos = perpDir * (target + bitRadius + finish);
+      // Feed positions along feed axis: 0 → cuttingLength, or back. The cut
+      // is a full slot; Cut Direction is for the kept piece's edge, on the
+      // origin side of the bit. With the spindle clockwise (M3) conventional
+      // keeps that piece on the left of the travel: -X from a front origin,
+      // +Y from a left one, the other way from back / right. Both Ways
+      // alternates the depth passes, conventional first.
       // From a radius and 2 mm before the stock (the corner is at 0), so
       // the bit plunges beside it.
       var feedFrom = -(bitRadius + (isImperial ? 2 / 25.4 : 2));
       var feedTo = cuttingLength;
-      // Cut Direction is for the kept piece's edge (origin side of the
-      // bit): conventional keeps it on the left of the travel (M3).
       var plusIsConventional = feedAxis === 'x' ? perpDir < 0 : perpDir > 0;
+      var convFrom = plusIsConventional ? feedFrom : feedTo, convTo = plusIsConventional ? feedTo : feedFrom;
       if ((cutDirection === 'climb') === plusIsConventional) {
         var tmp = feedFrom; feedFrom = feedTo; feedTo = tmp;
       }
@@ -21657,6 +21684,9 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
           'Cut Line: ' + perpAxis.toUpperCase() + '=' + cutPos.toFixed(3) + unitsLabel +
             ' (target ' + target + unitsLabel + ' + bit radius, sign from origin)',
           'Cut Direction: ' + cutDirection,
+          finish > 0 ? 'Finish Pass: depth passes ' + +finish.toFixed(isImperial ? 4 : 3) + unitsLabel +
+            ' into the waste, then one conventional pass at full depth on the cut line'
+            : finishBad ? 'WARNING: Finish Pass ignored: it must be less than the bit radius' : 'Finish Pass: none',
           'Origin (start side): ' + origin,
           'Depth: ' + depth + unitsLabel + ', Step: ' + depthOfCut + unitsLabel
         ]
@@ -21664,11 +21694,11 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
 
       if (bitDiameter <= 0 || target <= 0 || cuttingLength <= 0) {
         lines.push('(WARNING: invalid parameters; nothing to cut)');
-        Array.prototype.push.apply(lines, programFooter(params));
+        lines.push.apply(lines, programFooter(params));
         return lines.join('\n');
       }
 
-      Array.prototype.push.apply(lines, startupBlock(params));
+      lines.push.apply(lines, startupBlock(params));
 
       var safeHeight = safeHopDelta.toFixed(3);
       var slowPlungeStart = (isImperial ? (2 * 0.0393701) : 2).toFixed(3);
@@ -21683,9 +21713,11 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
         var a = back ? feedTo : feedFrom, b = back ? feedFrom : feedTo;
         var fromX, fromY, toX, toY;
         if (feedAxis === 'x') {
-          fromX = a; toX = b; fromY = cutPos; toY = cutPos;
+          // Feed along X, cut line at Y = roughPos.
+          fromX = a; toX = b; fromY = roughPos; toY = roughPos;
         } else {
-          fromY = a; toY = b; fromX = cutPos; toX = cutPos;
+          // Feed along Y, cut line at X = roughPos.
+          fromY = a; toY = b; fromX = roughPos; toX = roughPos;
         }
         lines.push('(Pass Z' + z.toFixed(3) + ')');
         lines.push('G0 X' + fromX.toFixed(xyDp) + ' Y' + fromY.toFixed(xyDp));
@@ -21698,9 +21730,23 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
         lines.push('G0 Z' + safeHeight);
         currentDepth = nextDepth;
       }
+      if (finish > 0) {
+        // Plunged beside the stock, where the depth passes already cut that
+        // deep, and fed along the cut line at full depth.
+        var fz = -depth;
+        var f0 = feedAxis === 'x' ? { x: convFrom, y: cutPos } : { x: cutPos, y: convFrom };
+        var f1 = feedAxis === 'x' ? { x: convTo, y: cutPos } : { x: cutPos, y: convTo };
+        lines.push('(Finish pass Z' + fz.toFixed(3) + ')');
+        lines.push('G0 X' + f0.x.toFixed(xyDp) + ' Y' + f0.y.toFixed(xyDp));
+        lines.push('G0 Z' + safeHeight);
+        lines.push('G0 Z' + (parseFloat(slowPlungeStart) - depth).toFixed(3));
+        lines.push('G1 Z' + fz.toFixed(3) + ' F' + plungeFeedRate);
+        lines.push('G1 X' + f1.x.toFixed(xyDp) + ' Y' + f1.y.toFixed(xyDp) + ' F' + feedRate);
+        lines.push('G0 Z' + safeHeight);
+      }
 
       lines.push('');
-      Array.prototype.push.apply(lines, programFooter(params));
+      lines.push.apply(lines, programFooter(params));
       return lines.join('\n');
     }
 

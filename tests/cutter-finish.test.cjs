@@ -1,0 +1,73 @@
+// Cutter Finish Pass: the depth passes run Finish Pass into the waste, then
+// one conventional pass at full depth cuts the kept edge, so a mismatch
+// between depth passes (Both Ways reverses the travel every pass) can't
+// leave a step on it: only on the waste side.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { makeQuickCutGenerator } = require('../lib/quickcut-gcode.cjs');
+
+// Feed moves at depth: { z, perp (the cut line), from, to (along the feed axis) }.
+function cuts(gcode, axis) {
+  const out = []; let x = 0, y = 0, z = 0;
+  for (const line of gcode.split('\n')) {
+    if (!/^G[01] /.test(line)) continue;
+    const w = (k) => { const m = line.match(new RegExp(k + '(-?[\\d.]+)')); return m ? parseFloat(m[1]) : null; };
+    const nx = w('X') ?? x, ny = w('Y') ?? y, nz = w('Z') ?? z;
+    if (/^G1/.test(line) && (nx !== x || ny !== y) && z < 0) {
+      out.push(axis === 'x' ? { z, perp: y, from: x, to: nx } : { z, perp: x, from: y, to: ny });
+    }
+    x = nx; y = ny; z = nz;
+  }
+  return out;
+}
+
+const base = { targetSize: 63.5, cuttingLength: 412.75, depth: 21.514, depthOfCut: 10.76, bitDiameter: 6.35,
+  feedRate: 2505, plungeFeedRate: 752, spindleRpm: 18000, toolNumber: 1 };
+
+for (const imperial of [false, true]) {
+  const gen = makeQuickCutGenerator(imperial);
+  const k = imperial ? 1 / 25.4 : 1;
+  for (const axis of ['x', 'y']) {
+    for (const origin of axis === 'x' ? ['front', 'back'] : ['left', 'right']) {
+      for (const cutDirection of ['conventional', 'climb', 'both']) {
+        test(`cutter finish pass: ${imperial ? 'in' : 'mm'} ${axis} ${origin} ${cutDirection}`, () => {
+          const p = Object.assign({}, base, { axis, origin, cutDirection, targetSize: base.targetSize * k, cuttingLength: base.cuttingLength * k,
+            depth: base.depth * k, depthOfCut: base.depthOfCut * k, bitDiameter: base.bitDiameter * k, finishAllowance: 0.3 * k });
+          const dir = origin === 'front' || origin === 'left' ? 1 : -1, r = p.bitDiameter / 2, tol = imperial ? 6e-5 : 6e-4;
+          const list = cuts(gen.generateCutterProgram(p), axis);
+          // The kept piece's edge, where each pass's bit edge reaches on the keep side.
+          const keepEdge = (c) => dir * c.perp - r;
+          const onEdge = list.filter((c) => Math.abs(keepEdge(c) - p.targetSize) < tol);
+          assert.equal(onEdge.length, 1, 'one pass cuts the kept edge');
+          const fin = onEdge[0];
+          assert.ok(Math.abs(fin.z + p.depth) < 6e-4, "at full depth");
+          for (const c of list) if (c !== fin) assert.ok(Math.abs(keepEdge(c) - (p.targetSize + p.finishAllowance)) < tol, 'depth passes leave the Finish Pass');
+          assert.ok(list.indexOf(fin) === list.length - 1, 'finish pass last');
+          // Conventional: the same way as a conventional program's first pass.
+          const conv = cuts(gen.generateCutterProgram(Object.assign({}, p, { cutDirection: 'conventional', finishAllowance: 0 })), axis)[0];
+          assert.equal(Math.sign(fin.to - fin.from), Math.sign(conv.to - conv.from), 'finish pass is conventional');
+          // Depth passes reach full depth too.
+          assert.ok(list.some((c) => c !== fin && Math.abs(c.z + p.depth) < 6e-4));
+        });
+      }
+    }
+  }
+}
+
+test('cutter: no Finish Pass is the program as before (every pass on the cut line)', () => {
+  const gen = makeQuickCutGenerator(false);
+  for (const finishAllowance of [undefined, 0]) {
+    const p = Object.assign({ axis: 'y', origin: 'left', cutDirection: 'both' }, base, { finishAllowance });
+    const list = cuts(gen.generateCutterProgram(p), 'y');
+    assert.equal(list.length, 2);
+    for (const c of list) assert.ok(Math.abs(c.perp - (63.5 + 3.175)) < 1e-6);
+  }
+});
+
+test('cutter: a Finish Pass of the bit radius or more is ignored, with a warning', () => {
+  const gen = makeQuickCutGenerator(false);
+  const g = gen.generateCutterProgram(Object.assign({ axis: 'y', origin: 'left', cutDirection: 'both' }, base, { finishAllowance: 3.175 }));
+  assert.match(g, /WARNING: Finish Pass ignored/);
+  assert.equal(cuts(g, 'y').length, 2);
+});
