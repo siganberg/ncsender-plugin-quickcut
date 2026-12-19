@@ -12988,6 +12988,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     var dpre = state.chamferMode ? null : TAB_PREFIX[state.currentTab];
     if (!quiet && dpre && state.stepTyped[dpre]) { delete state.stepTyped[dpre]; persistSettings({ common: { stepTyped: state.stepTyped } }); }
     var f = startingFeeds(bit, state.flutes, v, feedsLimits(), state.feedsStyle, deepFeeds(dpre));
+    // Never deeper than the Total Depth: one pass then cuts it all.
+    var stepMm = stepWithinDepth(dpre, f.stepMm);
     $('qc-rpm').value = f.rpm;
     writeFeed('qc-feed', f.feedMm);
     writeFeed('qc-plunge', f.plungeMm);
@@ -12996,7 +12998,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     // that clear pockets.
     var pre = state.chamferMode ? null : TAB_PREFIX[state.currentTab], filled = ['qc-rpm', 'qc-feed', 'qc-plunge'];
     // A compression bit's equal passes round up, so no sliver of a pass is left.
-    var shown = f.passes ? Math.ceil(mmToDisplay(f.stepMm) * (state.isImperial ? 1e4 : 1e3) - 1e-6) / (state.isImperial ? 1e4 : 1e3) : roundDisplay(mmToDisplay(f.stepMm));
+    var shown = stepShown(stepMm, f.passes);
     if (pre && pre !== 'plan' && $('qc-' + pre + '-step') && !state.stepTyped[pre]) { $('qc-' + pre + '-step').value = shown; filled.push('qc-' + pre + '-step'); }
     if (pre && $('qc-' + pre + '-stepover') && pre !== 'plan') { $('qc-' + pre + '-stepover').value = f.stepoverPct; filled.push('qc-' + pre + '-stepover'); }
     filled.forEach(function(id) { $(id).dispatchEvent(new Event('input', { bubbles: true })); });
@@ -13008,12 +13010,48 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       roundDisplay(mmToDisplay(bit)) + ' ' + u + ' bit: ' + f.rpm + ' RPM, ' + chip + ' ' + u + ' a tooth' +
       (f.rpmLowered ? ', RPM lowered so the feed doesn\u2019t thin the chip' : '') +
       (f.rpmRaised ? ', RPM raised so a small bit keeps its chip' : '') +
-      (f.capped ? ', feed held to ' + (f.maxFeedMm !== 4000 ? 'the machine\u2019s max' : 'the 4000 mm/min starting limit') : '') + '. Depth of Cut ' + roundDisplay(mmToDisplay(f.stepMm)) + ' ' + u +
+      (f.capped ? ', feed held to ' + (f.maxFeedMm !== 4000 ? 'the machine\u2019s max' : 'the 4000 mm/min starting limit') : '') + '. Depth of Cut ' + roundDisplay(mmToDisplay(stepMm)) + ' ' + u +
       (f.passes ? ' (' + (f.passes === 1 ? 'one full-depth pass' : f.passes + ' equal passes') + ' for a compression bit)' : '') +
       (f.deepChip < 1 ? ', a deep pass: chip ' + Math.round(f.deepChip * 100) + '%' : '') +
       ($('qc-' + pre + '-stepover') && pre !== 'plan' ? ', Stepover ' + f.stepoverPct + '%' : '') + '.' +
       (v === 'aluminum' ? ' Aluminum: a 1-flute bit, and air or mist.' : '') +
       ' A start: listen, look at the chips, and adjust.', TOOLTIP_OK, true); }, 0);
+  }
+  // The tab's Total Depth in mm (0 if it has none or it's blank), and a
+  // filled Depth of Cut held to it.
+  function tabDepthMm(pre) {
+    return pre && pre !== 'plan' && $('qc-' + pre + '-depth') ? displayToMm(num('qc-' + pre + '-depth', 0)) : 0;
+  }
+  function stepWithinDepth(pre, stepMm) {
+    var depth = tabDepthMm(pre);
+    return depth > 0 ? Math.min(stepMm, depth) : stepMm;
+  }
+  // As the box shows it: a compression bit's equal passes round up, so no
+  // sliver of a pass is left; a step held to the Total Depth shows it exactly.
+  function stepShown(stepMm, passes) {
+    var depth = tabDepthMm(state.chamferMode ? null : TAB_PREFIX[state.currentTab]);
+    if (depth > 0 && Math.abs(stepMm - depth) < 1e-9) return num('qc-' + TAB_PREFIX[state.currentTab] + '-depth', 0);
+    return passes ? Math.ceil(mmToDisplay(stepMm) * (state.isImperial ? 1e4 : 1e3) - 1e-6) / (state.isImperial ? 1e4 : 1e3) : roundDisplay(mmToDisplay(stepMm));
+  }
+  // A Total Depth set below the Depth of Cut: the Depth of Cut is worked
+  // out afresh from the starting feeds (a typed one too), held to the new
+  // depth. With the feeds typed by hand only Depth of Cut changes.
+  function refillStepForDepth(pre) {
+    var stepEl = $('qc-' + pre + '-step'), depth = tabDepthMm(pre);
+    if (!stepEl || !(depth > 0) || !(displayToMm(num(stepEl.id, 0)) > depth + 1e-9)) return false;
+    if (state.stepTyped[pre]) { delete state.stepTyped[pre]; persistSettings({ common: { stepTyped: state.stepTyped } }); }
+    if (state.feedsAuto && TAB_PREFIX[state.currentTab] === pre && !state.chamferMode) { fillStartingFeeds(true); recheckField(stepEl.id); return true; }
+    var pen = penTool(), bit = displayToMm(num('qc-bit', 0)), v = $('qc-material').value, stepMm = depth, passes = 0;
+    if (pen) stepMm = Math.min(depth, pen.fluteMm > 0 ? pen.fluteMm : Infinity);
+    else if (v && bit > 0) {
+      var f = startingFeeds(bit, state.flutes, v, feedsLimits(), state.feedsStyle, deepFeeds(pre));
+      stepMm = Math.min(f.stepMm, depth); passes = f.passes;
+    }
+    stepEl.value = Math.abs(stepMm - depth) < 1e-9 ? num('qc-' + pre + '-depth', 0)
+      : passes ? Math.ceil(mmToDisplay(stepMm) * (state.isImperial ? 1e4 : 1e3) - 1e-6) / (state.isImperial ? 1e4 : 1e3) : roundDisplay(mmToDisplay(stepMm));
+    stepEl.dispatchEvent(new Event('input', { bubbles: true }));
+    recheckField(stepEl.id);
+    return true;
   }
   // A pen or drag knife (its tool type), with its T number and Max plunge, or null.
   function penTool() {
@@ -13143,6 +13181,11 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       }, 0);
     });
     ROOT.addEventListener('input', function(e) { if (e.isTrusted) noteHandEdit(e.target); });
+    // Total Depth committed (left, Enter, - / +, Stock) below the Depth of Cut.
+    ROOT.addEventListener('change', function(e) {
+      var m = /^qc-([a-z]+)-depth$/.exec(e.target && e.target.id || '');
+      if (m && m[1] !== 'plan' && m[1] !== 'drl') refillStepForDepth(m[1]);
+    });
   }
   // The field prefix of each shape tab.
   var TAB_PREFIX = { rectangle: 'rect', circle: 'circ', polygon: 'poly', slot: 'slt', keyhole: 'key', drill: 'drl',
