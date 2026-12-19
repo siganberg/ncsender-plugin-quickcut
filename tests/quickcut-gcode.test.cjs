@@ -411,7 +411,8 @@ test('honeycomb: yCount is every row; rows alternate primary and shifted', () =>
     pattern: { enabled: true, style: 'honeycomb', xDist: 40, yDist: 20, xCount: 3, yCount: 5 }
   }));
   assert.match(gcode, /^\(QuickCut: Circle x 15\)/m);
-  assert.match(gcode, /^\(Pattern: Honeycomb 3x5/m);
+  // The header counts columns, as the dialog's X Count does: 3 full + 3 shifted.
+  assert.match(gcode, /^\(Pattern: Honeycomb 6x5/m);
   // Origin=center anchors the WHOLE pattern's aggregate bbox center at
   // (0,0), so instance coordinates are shifted by (-50, -40) — the
   // negative of the aggregate bbox center for this 100×80 spread.

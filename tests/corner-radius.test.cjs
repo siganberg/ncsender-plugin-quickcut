@@ -136,3 +136,16 @@ test('corner radius refuses what it cannot cut', function() {
     assert.ok(!/G[23] /.test(g));
   });
 });
+
+// A pen or drag knife doesn't bend away from the line: no finish pass.
+test('corner radius: no finish pass for a pen or drag knife', () => {
+  const gen = makeQuickCutGenerator(false);
+  for (const toolType of ['pen', 'drag-knife']) {
+    const p = params({ toolType, bitDiameter: 0.5, finishAllowance: 0.3 });
+    const g = gen.generateCornerProgram(p);
+    assert.match(g, /Finish Pass: none, for a (pen|drag knife)/);
+    const strip = (s) => s.split('\n').filter((l) => !/Finish Pass/.test(l)).join('\n');
+    assert.equal(strip(g), strip(gen.generateCornerProgram(Object.assign({}, p, { finishAllowance: 0 }))));
+    assert.doesNotMatch(g, /nothing to cut|WARNING/i);
+  }
+});

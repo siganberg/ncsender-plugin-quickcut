@@ -117,3 +117,18 @@ test('cutter finish pass: no rapid below the top where the stock may reach', () 
     }
   }
 });
+
+// A pen or drag knife doesn't bend away from the line: no finish pass, the
+// program as with Finish Pass 0, and the header says why.
+test('cutter finish pass: none for a pen or drag knife', () => {
+  const gen = makeQuickCutGenerator(false);
+  for (const toolType of ['pen', 'drag-knife']) {
+    const p = Object.assign({}, base, { axis: 'x', origin: 'front', cutDirection: 'both', toolType, bitDiameter: 0.5, finishAllowance: 0.3 });
+    const g = gen.generateCutterProgram(p);
+    assert.doesNotMatch(g, /\(Finish pass/);
+    assert.match(g, /Finish Pass: none, for a (pen|drag knife)/);
+    assert.doesNotMatch(g, /WARNING: Finish Pass/);
+    const strip = (s) => s.split('\n').filter((l) => !/Finish Pass/.test(l)).join('\n');
+    assert.equal(strip(g), strip(gen.generateCutterProgram(Object.assign({}, p, { finishAllowance: 0 }))));
+  }
+});

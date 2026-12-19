@@ -2238,6 +2238,9 @@
     .qc-chamfer-mode #qc-rect-pattern-body .qc-pattern-top-row.qc-row-3 > :first-child { grid-column: 1 / -1; }
     .qc-shp-stage > .qc-shp-sidefig { height: 240px; }
   }
+  /* Finish Pass with a pen or drag knife: nothing to deflect, so hidden
+     (a class, not style.display, which the Chamfer tab sets). */
+  .qc-pen-off { display: none !important; }
 </style>
 
 <div class="qc-wrapper qc-loading qc-exp-off">
@@ -13091,6 +13094,13 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     recheckField(stepEl.id);
     return true;
   }
+  // Cutter's and Corner's Finish Pass hide with a pen or drag knife: it
+  // doesn't bend away from the line, and the generator takes no finish pass.
+  function markPenFinish() {
+    var pen = !!penTool();
+    [$('qc-cut-finish') && $('qc-cut-finish').closest('.qc-row-2'), $('qc-cor-finish') && $('qc-cor-finish').closest('.qc-field')]
+      .forEach(function(el) { if (el) el.classList.toggle('qc-pen-off', pen); });
+  }
   // A pen or drag knife (its tool type), with its T number and Max plunge, or null.
   function penTool() {
     var t = bitToolInfo(), type = String(t.type || '').trim();
@@ -13639,6 +13649,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     if (section) fitLabelSelects(section);
     refreshSteppersSoon();
     updateToolSummary();
+    markPenFinish();
     var note = section && section.querySelector('.qc-run-note');
     if (!note) return;
     var problems = fieldProblems(), ready = problems.length === 0, text = '', bad = false, warn = false, tabNote = '';
@@ -18049,7 +18060,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     cutter: { name: 'Cutter', notes: [
       'A parting cut: one line <strong>Target Size</strong> in from the chosen edge, so what you keep is that size (the bit radius is allowed for). Tap an edge in the preview to choose it; X0 Y0 is on that edge. Target Size 0 runs the bit&rsquo;s edge exactly on the line through X0 Y0.',
       'The tool feeds <strong>Cutting Length</strong> along <strong>Cut Axis</strong>. ' + HELP_DEPTH,
-      '<strong>Finish Pass</strong>: the depth passes run that much further into the waste, then one conventional pass at full depth cuts the kept edge, so a pass that pulled into it leaves no step. 0: none. Less than the bit&rsquo;s radius.',
+      '<strong>Finish Pass</strong>: the depth passes run that much further into the waste, then one conventional pass at full depth cuts the kept edge, so a pass that pulled into it leaves no step. 0: none. Less than the bit&rsquo;s radius. Hidden with a pen or drag knife, which doesn&rsquo;t bend away from the line.',
       '<strong>Conventional</strong> is the safer default; <strong>Climb</strong> leaves a cleaner edge but needs a rigid machine. <strong>Both Ways</strong> alternates the depth passes, each starting where the last ended, to save the trip back (every other one climbs). Tap the arrow in the preview to switch.',
       HELP_CHAMFER + ' On Cutter, the chamfer bevels the edge of the piece you kept, along the cut, out and back: keep the XY zero edge, Target Size and Cutting Length the cut used; <strong>Cut Bit</strong> is the cut&rsquo;s width.' ] },
     corner: { name: 'Corner Radius', notes: [
@@ -19765,7 +19776,10 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
         var gaps = [p.xGap != null ? 'X=' + p.xGap : '', p.yGap != null ? 'Y=' + p.yGap : ''].filter(Boolean).join(', ');
         // Overall mode: the edge-to-edge size asked for, which the spacings give.
         var overall = [p.xOverall != null ? 'X=' + p.xOverall : '', p.yOverall != null ? 'Y=' + p.yOverall : ''].filter(Boolean).join(', ');
-        return label + ' ' + (p.xCount || 1) + 'x' + (p.yCount || 1) +
+        // A honeycomb counts its columns, the shifted ones too, as the dialog's
+        // X Count does (xCount is the copies on a full row).
+        var shownX = p.style === 'honeycomb' && yc > 1 ? 2 * xc - (p.hexTrim ? 1 : 0) : (p.xCount || 1);
+        return label + ' ' + shownX + 'x' + (p.yCount || 1) +
                ' (' + dims + (overall ? '; overall ' + overall : '') + (gaps ? '; gap ' + gaps : '') + ')' +
                (angle ? ' angle=' + angle + '°' + (p.rotateShapes ? ' rotated' : '') : '');
       }
@@ -21746,7 +21760,9 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       // edge, so it's cut in one go: depth passes that deflect differently
       // (Both Ways alternates climb and conventional) leave no step on it.
       // That pass is conventional. It must be less than the bit's radius.
-      var finish = Math.max(0, params.finishAllowance || 0);
+      // A pen or drag knife doesn't bend away from the line: no finish pass.
+      var noSpin = straightEntry(params);
+      var finish = noSpin ? 0 : Math.max(0, params.finishAllowance || 0);
       var finishBad = finish > 0 && !(finish < bitRadius);
       if (finishBad) finish = 0;
       var roughPos = perpDir * (target + bitRadius + finish);
@@ -21776,7 +21792,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
           'Cut Direction: ' + cutDirection,
           finish > 0 ? 'Finish Pass: depth passes ' + +finish.toFixed(isImperial ? 4 : 3) + unitsLabel +
             ' into the waste, then one conventional pass at full depth on the cut line'
-            : finishBad ? 'WARNING: Finish Pass ignored: it must be less than the bit radius' : 'Finish Pass: none',
+            : finishBad ? 'WARNING: Finish Pass ignored: it must be less than the bit radius'
+            : noSpin && params.finishAllowance > 0 ? 'Finish Pass: none, for a ' + noSpin : 'Finish Pass: none',
           'Origin (start side): ' + origin,
           'Depth: ' + depth + unitsLabel + ', Step: ' + depthOfCut + unitsLabel
         ]
@@ -21859,7 +21876,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     // kept faces, so X0 Y0 zeroed a little into the stock is cut at the feed.
     function cornerRadiusPlan(params) {
       var R = params.radius || 0, r = (params.bitDiameter || 0) / 2;
-      var finish = Math.max(0, params.finishAllowance || 0);
+      var finish = straightEntry(params) ? 0 : Math.max(0, params.finishAllowance || 0);
       if (!(R > 0) || !(r > 0) || finish >= r) return null;
       var corner = params.corner || 'front-left';
       return { R: R, r: r, rough: R + r + finish, finish: finish > 1e-9 ? R + r : 0,
@@ -21872,7 +21889,9 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       var cutDirection = params.cutDirection || 'conventional';
       var depth = params.depth, depthOfCut = params.depthOfCut;
       var feedRate = params.feedRate, plungeFeedRate = params.plungeFeedRate;
-      var finish = Math.max(0, params.finishAllowance || 0);
+      // A pen or drag knife doesn't bend away from the line: no finish pass.
+      var noSpin = straightEntry(params);
+      var finish = noSpin ? 0 : Math.max(0, params.finishAllowance || 0);
       var plan = cornerRadiusPlan(params);
       function num(v) { return +(+v || 0).toFixed(isImperial ? 4 : 3); }
 
@@ -21881,7 +21900,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
         extraComments: [
           'Corner: ' + corner + ' (X0 Y0 on it)',
           'Radius: ' + num(params.radius) + unitsLabel,
-          'Finish Pass: ' + (finish > 1e-9 ? num(finish) + unitsLabel + ', one pass at full depth' : 'none'),
+          'Finish Pass: ' + (finish > 1e-9 ? num(finish) + unitsLabel + ', one pass at full depth'
+            : noSpin && params.finishAllowance > 0 ? 'none, for a ' + noSpin : 'none'),
           'Cut Direction: ' + cutDirection,
           'Depth: ' + num(depth) + unitsLabel + ', Step: ' + num(depthOfCut) + unitsLabel
         ]

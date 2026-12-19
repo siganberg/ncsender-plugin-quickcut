@@ -66,3 +66,16 @@ test('honeycomb: saved settings show as their column count and come back the sam
     }
   }
 });
+
+// The program's header counts columns too, so it matches the X Count box
+// and the file name tag.
+test('honeycomb header names the columns the box shows', () => {
+  const circle = { diameter: 5, cutType: 'inner', bitDiameter: 3, depth: 1, depthOfCut: 1, feedRate: 1000, plungeFeedRate: 300, spindleRpm: 18000 };
+  for (let columns = 1; columns <= 7; columns++) for (const rows of [1, 2, 5]) {
+    if (columns === 1 && rows <= 2) continue; // one copy (shifted rows are empty): no pattern line
+    const c = honeycombFromColumns(columns, rows);
+    const g = gen.generateCircleProgram(Object.assign({}, circle, { pattern: { enabled: true, style: 'honeycomb', xDist: 20, yDist: 10,
+      xCount: c.xCount, hexTrim: c.hexTrim, yCount: rows } }));
+    assert.match(g, new RegExp('^\\(Pattern: Honeycomb ' + columns + 'x' + rows + ' ', 'm'), `${columns} columns, ${rows} rows`);
+  }
+});
