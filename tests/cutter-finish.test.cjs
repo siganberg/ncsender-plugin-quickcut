@@ -71,3 +71,27 @@ test('cutter: a Finish Pass of the bit radius or more is ignored, with a warning
   assert.match(g, /WARNING: Finish Pass ignored/);
   assert.equal(cuts(g, 'y').length, 2);
 });
+
+test('cutter: Target Size 0 puts the bit edge exactly on the line through the origin', () => {
+  for (const imperial of [false, true]) {
+    const gen = makeQuickCutGenerator(imperial), k = imperial ? 1 / 25.4 : 1;
+    for (const [axis, origin, dir] of [['x', 'front', 1], ['x', 'back', -1], ['y', 'left', 1], ['y', 'right', -1]]) {
+      for (const finishAllowance of [0, 0.3 * k]) {
+        const p = Object.assign({}, base, { axis, origin, cutDirection: 'both', targetSize: 0, cuttingLength: base.cuttingLength * k,
+          depth: base.depth * k, depthOfCut: base.depthOfCut * k, bitDiameter: base.bitDiameter * k, finishAllowance });
+        const g = gen.generateCutterProgram(p);
+        assert.doesNotMatch(g, /nothing to cut/);
+        const list = cuts(g, axis), r = p.bitDiameter / 2, tol = imperial ? 6e-5 : 6e-4;
+        assert.ok(list.length >= 2);
+        const last = list[list.length - 1];
+        assert.ok(Math.abs(dir * last.perp - r) < tol, 'kept edge on the origin line');
+        for (const c of list) assert.ok(dir * c.perp - r > -tol, 'never past the origin line');
+      }
+    }
+  }
+});
+
+test('cutter: a negative Target Size is still refused', () => {
+  const g = makeQuickCutGenerator(false).generateCutterProgram(Object.assign({ axis: 'y', origin: 'left', cutDirection: 'both' }, base, { targetSize: -1 }));
+  assert.match(g, /nothing to cut/);
+});

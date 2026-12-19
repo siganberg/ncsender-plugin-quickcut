@@ -4035,7 +4035,7 @@
                 <div class="qc-row-2">
                   <div class="qc-field">
                     <label for="qc-cut-target">Target Size</label>
-                    <input class="qc-input" type="text" autocomplete="off" spellcheck="false" data-unit="length" id="qc-cut-target" min="0.001" step="0.01" value="100" required title="Size of the piece you keep, measured from the origin. The bit radius is added so the cut lands on size.">
+                    <input class="qc-input" type="text" autocomplete="off" spellcheck="false" data-unit="length" id="qc-cut-target" min="0" step="0.01" value="100" required title="Size of the piece you keep, measured from the origin. The bit radius is added so the cut lands on size. 0: the bit's edge cuts exactly on the line through the origin.">
                   </div>
                   <div class="qc-field">
                     <label for="qc-cut-depth">Total Depth</label>
@@ -5286,7 +5286,7 @@
         'qc-join-depth':    { min: 0.001, max: 20,  label: 'Total Depth' },
         'qc-join-step':     { min: 0.001, max: 20,  label: 'Depth of Cut' },
         // Cutter
-        'qc-cut-target':    { min: 0.004, max: 200, label: 'Target Size' },
+        'qc-cut-target':    { min: 0,     max: 200, label: 'Target Size' },
         'qc-cut-length':    { min: 0.004, max: 200, label: 'Cutting Length' },
         'qc-cut-depth':     { min: 0.001, max: 20,  label: 'Total Depth' },
         'qc-cut-step':      { min: 0.001, max: 20,  label: 'Depth of Cut' },
@@ -5459,7 +5459,7 @@
       'qc-join-depth':    { min: 0.01, max: 500,  label: 'Total Depth' },
       'qc-join-step':     { min: 0.01, max: 500,  label: 'Depth of Cut' },
       // Cutter
-      'qc-cut-target':    { min: 0.1,  max: 5000, label: 'Target Size' },
+      'qc-cut-target':    { min: 0,    max: 5000, label: 'Target Size' },
       'qc-cut-length':    { min: 0.1,  max: 5000, label: 'Cutting Length' },
       'qc-cut-depth':     { min: 0.01, max: 500,  label: 'Total Depth' },
       'qc-cut-step':      { min: 0.01, max: 500,  label: 'Depth of Cut' },
@@ -7168,6 +7168,14 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     var dirText = dir === 'climb' ? 'Climb leaves a cleaner edge on a rigid machine.'
       : dir === 'both' ? 'Both Ways turns round each pass, so there is no trip back.'
       : 'Conventional is gentler on a lighter machine.';
+    var typed = $('qc-cut-target').value.trim() !== '';
+    if (typed && target === 0) {
+      // 0: the bit's edge on the line through the origin, the bit on the side away from the zero edge.
+      var perp = along === 'X' ? 'Y' : 'X', plus = side === 'front' || side === 'left';
+      hint.innerHTML = 'Zero <strong>' + perp + '</strong> on the line to cut and Z on top of the stock. The bit cuts along <strong>' + along +
+        '</strong> with its edge exactly on <strong>' + perp + '0</strong>, the bit on the ' + (plus ? '+' : '-') + perp + ' side of it. ' + dirText;
+      return;
+    }
     hint.innerHTML = 'Zero X and Y on the <strong>' + corner + ' corner</strong> and Z on top of the stock. ' +
       'The bit cuts along <strong>' + along + '</strong>, <strong>' + (target > 0 ? target : '?') + ' ' + u +
       '</strong> in from the ' + side + ' edge, so the piece you keep is ' + (target > 0 ? target : '?') + ' ' + u + ' ' + size + '. ' + dirText;
@@ -16031,7 +16039,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     var mid = [(A[0] + B[0]) / 2 + feedOff[0], (A[1] + B[1]) / 2 + feedOff[1]];
     var ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L;
     var fa = [mid[0] - ux * 50, mid[1] - uy * 50], fb = [mid[0] + ux * 50, mid[1] + uy * 50];
-    var tlabel = (target > 0 ? target : '?') + ' ' + u, llabel = (length > 0 ? length : '?') + ' ' + u;
+    var tlabel = (target > 0 || (target === 0 && $('qc-cut-target').value.trim() !== '') ? target : '?') + ' ' + u, llabel = (length > 0 ? length : '?') + ' ' + u;
     var tmid = [(tdim[0] + tdim[2]) / 2, (tdim[1] + tdim[3]) / 2], lmid = [(ldim[0] + ldim[2]) / 2, (ldim[1] + ldim[3]) / 2];
     var keepLabel = along ? 'keep · ' + tlabel + ' deep' : 'keep · ' + tlabel + ' wide';
     var keepAt = side === 'front' ? [220, (Y(0) + cut) / 2] : side === 'back' ? [220, (Y(1) + cut) / 2] :
@@ -21616,7 +21624,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       var start = chamferProgramStart(edge, plan, 'Cutter chamfer', extras);
       var lines = start.lines;
       if (start.refused) return lines.join('\n');
-      if (!(target > 0) || !(length > 0)) {
+      if (!(target >= 0) || !(length > 0)) {
         lines.push('(WARNING: invalid parameters; nothing to cut)');
         lines.push.apply(lines, programFooter(params));
         return lines.join('\n');
@@ -21692,7 +21700,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
         ]
       });
 
-      if (bitDiameter <= 0 || target <= 0 || cuttingLength <= 0) {
+      if (bitDiameter <= 0 || !(target >= 0) || cuttingLength <= 0) {
         lines.push('(WARNING: invalid parameters; nothing to cut)');
         lines.push.apply(lines, programFooter(params));
         return lines.join('\n');
