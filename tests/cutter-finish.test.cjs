@@ -95,3 +95,25 @@ test('cutter: a negative Target Size is still refused', () => {
   const g = makeQuickCutGenerator(false).generateCutterProgram(Object.assign({ axis: 'y', origin: 'left', cutDirection: 'both' }, base, { targetSize: -1 }));
   assert.match(g, /nothing to cut/);
 });
+
+// The finish pass's line is Finish Pass into what the depth passes left, so
+// where it starts within reach of the stock (the far end, Cutting Length) it
+// may only rapid to above the top, then plunge at the Plunge Rate. The near
+// end is a radius and 2 mm out, beside the stock.
+test('cutter finish pass: no rapid below the top where the stock may reach', () => {
+  for (const imperial of [false, true]) {
+    const gen = makeQuickCutGenerator(imperial), k = imperial ? 1 / 25.4 : 1;
+    for (const axis of ['x', 'y']) for (const origin of axis === 'x' ? ['front', 'back'] : ['left', 'right'])
+    for (const cutDirection of ['conventional', 'climb', 'both']) {
+      const p = Object.assign({}, base, { axis, origin, cutDirection, targetSize: base.targetSize * k, cuttingLength: base.cuttingLength * k,
+        depth: base.depth * k, depthOfCut: base.depthOfCut * k, bitDiameter: base.bitDiameter * k, finishAllowance: 0.3 * k });
+      const g = gen.generateCutterProgram(p).split('\n'), at = g.findIndex((l) => /^\(Finish pass/.test(l));
+      assert.ok(at > 0, 'has a finish pass');
+      const start = g[at + 1].match(axis === 'x' ? /X(-?[\d.]+)/ : /Y(-?[\d.]+)/), along = parseFloat(start[1]);
+      const rapidZ = parseFloat(g[at + 3].match(/^G0 Z(-?[\d.]+)/)[1]);
+      assert.match(g[at + 4], /^G1 Z/, 'plunges at the Plunge Rate');
+      if (along > 0) assert.ok(rapidZ > 0, `${axis} ${origin} ${cutDirection}: rapids to Z${rapidZ} at the far end`);
+      else assert.ok(along < -p.bitDiameter / 2, 'near end beside the stock');
+    }
+  }
+});

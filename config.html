@@ -5576,6 +5576,13 @@
     if (edgeRadius && patternRadiusMode(edgeRadius[1]) !== 'center') {
       rules = Object.assign({}, rules, { min: 0, label: patternRadiusMode(edgeRadius[1]) === 'inside' ? 'Inside Radius' : 'Outside Radius' });
     }
+    // A honeycomb's X Count counts columns, the shifted ones too: up to
+    // twice the copies a row may hold, less one.
+    var honeyCount = /^qc-(\w+)-pattern-x-count$/.exec(id);
+    if (honeyCount && $('qc-' + honeyCount[1] + '-pattern-style') && $('qc-' + honeyCount[1] + '-pattern-style').value === 'honeycomb'
+      && Math.floor(num('qc-' + honeyCount[1] + '-pattern-y-count', 1)) > 1) {
+      rules = Object.assign({}, rules, { max: 2 * rules.max - 1 });
+    }
     if (rules.blankOk && !String(value).trim()) return null;
     var unitKind = $(id) && $(id).getAttribute('data-unit');
     var n = unitKind ? parseUnitValue(value, state.isImperial, unitKind) : parseFloat(value);
@@ -11796,9 +11803,10 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   // card, or on Drill (no Depth card) its depth, peck and dwell.
   function chamferHides(prefix) {
     if (prefix === 'drl') return ['qc-drl-depth', 'qc-drl-peck', 'qc-drl-peck-mode', 'qc-drl-dwell'].map(function(id) { return $(id).closest('.qc-field'); });
-    // Cutter: its depth, passes and direction (the Cut card's other fields
-    // place the edge).
-    if (prefix === 'cut') return ['qc-cut-depth', 'qc-cut-step', 'qc-cut-dir'].map(function(id) { return $(id).closest('.qc-field'); });
+    // Cutter: its depth, passes, Finish Pass and direction (the Cut card's
+    // other fields place the edge).
+    if (prefix === 'cut') return ['qc-cut-depth', 'qc-cut-step', 'qc-cut-dir'].map(function(id) { return $(id).closest('.qc-field'); })
+      .concat([$('qc-cut-finish').closest('.qc-row-2')]);
     return [$('qc-' + prefix + '-depth').closest('.qc-card')];
   }
   function placeChamferCard(view) {
@@ -13107,7 +13115,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     var filled = ['qc-feed', 'qc-plunge'], step = 0;
     if (pre && pre !== 'plan' && $('qc-' + pre + '-step') && !state.stepTyped[pre]) {
       var depth = $('qc-' + pre + '-depth') ? displayToMm(num('qc-' + pre + '-depth', 0)) : 0;
-      step = saved && saved.step > 0 ? saved.step : Math.min(depth > 0 ? depth : Infinity, pen.fluteMm > 0 ? pen.fluteMm : Infinity);
+      step = saved && saved.step > 0 ? Math.min(saved.step, depth > 0 ? depth : Infinity) : Math.min(depth > 0 ? depth : Infinity, pen.fluteMm > 0 ? pen.fluteMm : Infinity);
       if (isFinite(step) && step > 0) { $('qc-' + pre + '-step').value = roundDisplay(mmToDisplay(step)); filled.push('qc-' + pre + '-step'); }
     }
     filled.forEach(function(id) { $(id).dispatchEvent(new Event('input', { bubbles: true })); });
@@ -18039,8 +18047,9 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       'Every stroke runs the same way, so <strong>Cut Direction</strong> stays true: <strong>Conventional</strong> is the safer default; <strong>Climb</strong> leaves a cleaner edge but needs a rigid machine and well-held work. <strong>Both Ways</strong> alternates the trims, each starting where the last ended, to save the trip back (every other one climbs). The arrows in the preview show the way the bit travels; tap one to switch.',
       HELP_DEPTH ] },
     cutter: { name: 'Cutter', notes: [
-      'A parting cut: one line <strong>Target Size</strong> in from the chosen edge, so what you keep is that size (the bit radius is allowed for). Tap an edge in the preview to choose it; X0 Y0 is on that edge.',
+      'A parting cut: one line <strong>Target Size</strong> in from the chosen edge, so what you keep is that size (the bit radius is allowed for). Tap an edge in the preview to choose it; X0 Y0 is on that edge. Target Size 0 runs the bit&rsquo;s edge exactly on the line through X0 Y0.',
       'The tool feeds <strong>Cutting Length</strong> along <strong>Cut Axis</strong>. ' + HELP_DEPTH,
+      '<strong>Finish Pass</strong>: the depth passes run that much further into the waste, then one conventional pass at full depth cuts the kept edge, so a pass that pulled into it leaves no step. 0: none. Less than the bit&rsquo;s radius.',
       '<strong>Conventional</strong> is the safer default; <strong>Climb</strong> leaves a cleaner edge but needs a rigid machine. <strong>Both Ways</strong> alternates the depth passes, each starting where the last ended, to save the trip back (every other one climbs). Tap the arrow in the preview to switch.',
       HELP_CHAMFER + ' On Cutter, the chamfer bevels the edge of the piece you kept, along the cut, out and back: keep the XY zero edge, Target Size and Cutting Length the cut used; <strong>Cut Bit</strong> is the cut&rsquo;s width.' ] },
     corner: { name: 'Corner Radius', notes: [
@@ -21812,15 +21821,19 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
         currentDepth = nextDepth;
       }
       if (finish > 0) {
-        // Plunged beside the stock, where the depth passes already cut that
-        // deep, and fed along the cut line at full depth.
+        // Fed along the cut line at full depth. Beside the stock (the near
+        // end, a radius and 2 mm out) the depth passes cut that deep, so it
+        // rapids to just above the floor; at the far end (Cutting Length)
+        // the stock may reach the bit, and the line is Finish Pass into what
+        // they left, so it plunges from above the top.
         var fz = -depth;
+        var fRapid = plusIsConventional ? parseFloat(slowPlungeStart) - depth : parseFloat(slowPlungeStart);
         var f0 = feedAxis === 'x' ? { x: convFrom, y: cutPos } : { x: cutPos, y: convFrom };
         var f1 = feedAxis === 'x' ? { x: convTo, y: cutPos } : { x: cutPos, y: convTo };
         lines.push('(Finish pass Z' + fz.toFixed(3) + ')');
         lines.push('G0 X' + f0.x.toFixed(xyDp) + ' Y' + f0.y.toFixed(xyDp));
         lines.push('G0 Z' + safeHeight);
-        lines.push('G0 Z' + (parseFloat(slowPlungeStart) - depth).toFixed(3));
+        lines.push('G0 Z' + fRapid.toFixed(3));
         lines.push('G1 Z' + fz.toFixed(3) + ' F' + plungeFeedRate);
         lines.push('G1 X' + f1.x.toFixed(xyDp) + ' Y' + f1.y.toFixed(xyDp) + ' F' + feedRate);
         lines.push('G0 Z' + safeHeight);
