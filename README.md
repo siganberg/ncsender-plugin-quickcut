@@ -172,7 +172,7 @@ Turn on the **Pattern** switch to cut several copies in one program. The spindle
 | Style | What it does |
 | --- | --- |
 | Linear | A grid of rows and columns. |
-| Honeycomb | Like Linear, but every other row is shifted half a step along it. **Y Count** and **Y Spacing** are row by row, shifted rows included, starting with an unshifted row. **Symmetric Ends** drops one copy from each shifted row so both ends line up. Programs from before Y Count was row by row load as the same layout. |
+| Honeycomb | Like Linear, but every other row is shifted half a step along it. **Y Count** and **Y Spacing** are row by row, shifted rows included, starting with an unshifted row. **X Count** counts columns the same way, shifted ones included: 3 is two copies on the full rows and one on the shifted rows between them, so an odd count ends both sides on full rows and an even one ends on a shifted column. **X Spacing** is still between neighbours in one row (columns are half that apart). Programs from before Y Count was row by row, or X Count was by column (with or without Symmetric Ends), load as the same layout. |
 | Circular (Identical) | *Count* copies on a circle of *Radius*, starting at *Start Angle* and spread over *Total Angle*. Every copy keeps the same orientation. On Circle and Drill, where turning makes no difference, this is just **Circular**. |
 | Circular (Path Direction) | The same, but each copy turns with the circle: the first copy (at the Start Angle) looks like the shape preview, and each later copy is turned by how far round it is. |
 | Grid | Straight slots only: lines instead of copies; see [Slot](#slot). |

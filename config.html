@@ -7606,9 +7606,33 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     return out;
   }
 
+  // Honeycomb's X Count counts columns, the shifted ones included, as its
+  // Y Count counts rows: X Count 3 is two copies on the full rows and one
+  // on the shifted rows between them. The program still takes copies per
+  // full row (xCount) and Symmetric Ends (hexTrim: one fewer on the
+  // shifted rows), so an odd count is a trimmed, symmetric honeycomb and
+  // an even one ends on a shifted column. With one row every column is a copy.
+  function honeycombColumns(xCount, hexTrim, rows) {
+    xCount = Math.max(1, Math.floor(xCount || 1));
+    return rows > 1 ? Math.max(1, 2 * xCount - (hexTrim ? 1 : 0)) : xCount;
+  }
+  function honeycombFromColumns(columns, rows) {
+    columns = Math.max(1, Math.floor(columns || 1));
+    return rows > 1 ? { xCount: Math.ceil(columns / 2), hexTrim: columns % 2 === 1 } : { xCount: columns, hexTrim: false };
+  }
+  // The count the program takes on an axis: on Honeycomb's X, copies per full row.
+  function patternFormCount(prefix, axis) {
+    var pre = 'qc-' + prefix + '-pattern-';
+    var n = Math.max(1, Math.floor(num(pre + axis + '-count', 1)));
+    if (axis !== 'x' || $(pre + 'style').value !== 'honeycomb') return n;
+    return honeycombFromColumns(n, Math.max(1, Math.floor(num(pre + 'y-count', 1)))).xCount;
+  }
+
   function readPatternForm(prefix) {
     var pre = 'qc-' + prefix + '-pattern-';
     var hexTrimEl = $(pre + 'hex-trim');
+    var honey = $(pre + 'style').value === 'honeycomb';
+    var cols = honeycombFromColumns(num(pre + 'x-count', 1), Math.max(1, Math.floor(num(pre + 'y-count', 1))));
     var rotateEl = $(pre + 'rotate-shapes');
     var xMode = patternAxisMode(prefix, 'x'), yMode = patternAxisMode(prefix, 'y');
     return {
@@ -7630,7 +7654,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       yGap:    yMode === 'gap' ? Math.abs(num(pre + 'y-dist', 0)) : null,
       xSign:   patternGapSign(prefix, 'x'),
       ySign:   patternGapSign(prefix, 'y'),
-      xCount:  Math.max(1, Math.floor(num(pre + 'x-count', 1))),
+      xCount:  honey ? cols.xCount : Math.max(1, Math.floor(num(pre + 'x-count', 1))),
       yCount:  Math.max(1, Math.floor(num(pre + 'y-count', 1))),
       count:      Math.max(1, Math.floor(num(pre + 'count', 1))),
       radius:     num(pre + 'radius', 0),
@@ -7644,9 +7668,9 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       // Linear/Honeycomb row direction (degrees, CCW from +X).
       angle:        num(pre + 'angle', 0),
       rotateShapes: rotateEl ? rotateEl.checked : false,
-      // Honeycomb-only: trim one item from shifted rows so both ends
-      // of the pattern line up (no dangling shifted-row overhang).
-      hexTrim:    hexTrimEl ? hexTrimEl.checked : false
+      // Honeycomb: one item fewer on the shifted rows (an odd column
+      // count), so both ends of the pattern line up.
+      hexTrim:    honey ? cols.hexTrim : (hexTrimEl ? hexTrimEl.checked : false)
     };
   }
 
@@ -8021,7 +8045,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     if (was === mode) return;
     var v = Math.abs(num(input.id, NaN));
     if (!isFinite(v)) return;
-    var count = Math.max(1, Math.floor(num('qc-' + prefix + '-pattern-' + axis + '-count', 1)));
+    var count = patternFormCount(prefix, axis);
     var params = PATTERN_PREVIEW_TABS[PATTERN_TAB_OF[prefix]].read();
     var pat = params.pattern, geom = null, honeycomb = pat.style === 'honeycomb', sx = patternRowStep(pat);
     if (was === 'gap' || mode === 'gap' || was === 'overall' || mode === 'overall') {
@@ -8822,7 +8846,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       if (linear) linear.style.display = isGrid ? '' : 'none';
       if (circ)   circ.style.display   = isCircular ? '' : 'none';
       for (var g = 0; g < gridOnly.length; g++) gridOnly[g].style.display = isGrid ? '' : 'none';
-      if (honey)  honey.style.display  = (style === 'honeycomb') ? '' : 'none';
+      // Symmetric Ends is an odd X Count now (honeycombColumns): its switch stays hidden.
+      if (honey)  honey.style.display  = 'none';
       updatePatternAngleLabels(prefix);
     }
     var shapeSvg = $('qc-' + prefix + '-preview');
@@ -9890,6 +9915,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     grid:       { 'x-dist': 'Column Spacing', 'y-dist': 'Row Spacing', 'x-count': 'Columns', 'y-count': 'Rows' },
     gridExtent: { 'x-dist': 'Width', 'y-dist': 'Height' }
   };
+  var PATTERN_HONEYCOMB_COUNT_TITLE = 'Columns, the shifted ones included (as Y Count counts rows): an odd count ends both sides on full rows';
   // The short angled labels need a word of explanation; it goes in the
   // label's tooltip so the narrow columns don't wrap.
   var PATTERN_TITLES = {
@@ -9928,10 +9954,10 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       var axis = key.charAt(0), isDist = /-dist$/.test(key);
       var mode = isDist ? patternAxisMode(prefix, axis) : 'spacing';
       labels[i].textContent = ((mode === 'extent' && extSet[key]) || (mode === 'overall' && allSet[key]) || set[key]).replace('{a}', angle);
-      labels[i].title = titles[key].replace('{a}', angle);
+      labels[i].title = (key === 'x-count' && style === 'honeycomb' ? PATTERN_HONEYCOMB_COUNT_TITLE : titles[key]).replace('{a}', angle);
       // An Extent's or Overall's tooltip gives the spacing it works out to.
       if (mode === 'extent' || mode === 'overall') {
-        var count = Math.max(1, Math.floor(num('qc-' + prefix + '-pattern-' + axis + '-count', 1)));
+        var count = patternFormCount(prefix, axis);
         var step = count > 1 ? roundDisplay(mode === 'extent' ? num('qc-' + prefix + '-pattern-' + axis + '-dist', 0) / (count - 1)
                                                               : Math.abs(PATTERN_PREVIEW_TABS[PATTERN_TAB_OF[prefix]].read().pattern[axis + 'Dist'] || 0)) : 0;
         labels[i].title = (mode === 'extent' ? 'First to last center' : 'Outer edge of the first copy to the outer edge of the last, so every copy fits inside') +
@@ -10478,11 +10504,14 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     if (p.style)            $(pre + 'style').value = p.style;
     if (p.xDist != null)    $(pre + 'x-dist').value = roundDisplay(mmToDisplay(p.xDist));
     if (p.yDist != null)    $(pre + 'y-dist').value = roundDisplay(mmToDisplay(p.yDist));
-    if (p.xCount != null)   $(pre + 'x-count').value = p.xCount;
     // Honeycomb's Y Count and Y Spacing are row by row; older settings
     // counted and spaced only the unshifted rows.
     var oldHoney = p.style === 'honeycomb' && !p.rowByRow;
     if (p.yCount != null)   $(pre + 'y-count').value = oldHoney ? 2 * p.yCount - 1 : p.yCount;
+    // Honeycomb's X Count shows columns (honeycombColumns); saved is copies per full row.
+    if (p.xCount != null)   $(pre + 'x-count').value = p.style === 'honeycomb'
+      ? honeycombColumns(p.xCount, p.hexTrim, p.yCount != null ? (oldHoney ? 2 * p.yCount - 1 : p.yCount) : num(pre + 'y-count', 1))
+      : p.xCount;
     // Halved in full, not rounded: a rounded half would drift row by row.
     if (p.yDist != null && oldHoney && p.spacing !== 'extent') $(pre + 'y-dist').value = parseFloat((Number(roundDisplay(mmToDisplay(p.yDist))) / 2).toFixed(6));
     if (p.count != null)    $(pre + 'count').value = p.count;
@@ -11275,7 +11304,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     else tags.push('D-' + n(params.depth));
     if (CUT_TAGS[params.cutType]) tags.push(CUT_TAGS[params.cutType]);
     if (pat && pat.enabled) {
-      tags.push(/^circular/.test(pat.style) ? 'P-' + pat.count : 'P-' + pat.xCount + 'x' + pat.yCount);
+      tags.push(/^circular/.test(pat.style) ? 'P-' + pat.count
+        : 'P-' + (pat.style === 'honeycomb' ? honeycombColumns(pat.xCount, pat.hexTrim, pat.yCount) : pat.xCount) + 'x' + pat.yCount);
     }
     tags.push(state.isImperial ? 'in' : 'mm');
     var KIND_NAMES = { arch: 'Arch', ellipse: 'Ellipse', star: 'Star' };
@@ -18025,7 +18055,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   };
   var HELP_SHARED = {
     pattern: { title: 'Patterns', notes: [
-      '<strong>Linear</strong> is a grid; <strong>Honeycomb</strong> shifts every other row half a step; its <strong>Y Count</strong> and <strong>Y Spacing</strong> are row by row, shifted rows included (<strong>Symmetric Ends</strong> trims the shifted rows so both ends line up); <strong>Circular</strong> places copies around a circle.',
+      '<strong>Linear</strong> is a grid; <strong>Honeycomb</strong> shifts every other row half a step; its <strong>Y Count</strong> and <strong>Y Spacing</strong> are row by row, shifted rows included, and its <strong>X Count</strong> counts columns, shifted ones included (an odd count ends both sides on full rows; <strong>X Spacing</strong> is still between neighbours in a row); <strong>Circular</strong> places copies around a circle.',
       '<strong>Spacing</strong> is center-to-center between neighbours. The X and Y Spacing labels are menus, one for each direction: <strong>Extent</strong> gives the first-to-last center distance instead (e.g. a row of holes), and on Linear and Honeycomb <strong>Overall</strong> the size from the outer edge of the first copy to the outer edge of the last (the solid lines on the preview), so every copy fits inside it; either way the copies spread evenly. <strong>Gap</strong> (Linear and Honeycomb) gives the distance between neighbouring copies&rsquo; edges at their closest instead, the solid lines on the preview: the stock left between their cuts, or on an Outer cut between the parts themselves (at least a bit diameter, so the bit can pass between them). The spacing then follows the shape and the bit: change the size and the gap stays. On Honeycomb, <strong>Row Gap</strong> is to the nearest copy in the next row, so equal gaps give an even web. As with Spacing, a negative number runs the copies the other way.',
       '<strong>Angle</strong> turns the rows (counter-clockwise from +X); <strong>Measure</strong> takes it from the machine. <strong>Rotate shapes</strong> turns each copy with the rows.',
       'Circular: <strong>Total Angle</strong> 360 spaces the copies all the way round; less puts the first and last copy at the ends of the arc; negative runs clockwise. The <strong>Radius</strong> label is a menu: <strong>Center Radius</strong> is to each copy&rsquo;s center; <strong>Inside Radius</strong> is to the nearest edge of any copy, the clear circle left in the middle (e.g. around a center hole); <strong>Outside Radius</strong> is to the farthest edge, so the pattern fits in a circle that size. Edges are the solid lines on the preview: on an Outer cut the part&rsquo;s own edge, otherwise the edge of the cut. Changing it converts the number so the copies stay put.',
