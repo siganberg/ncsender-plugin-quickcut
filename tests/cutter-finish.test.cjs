@@ -132,3 +132,17 @@ test('cutter finish pass: none for a pen or drag knife', () => {
     assert.equal(strip(g), strip(gen.generateCutterProgram(Object.assign({}, p, { finishAllowance: 0 }))));
   }
 });
+
+// Grbl's line buffer: every line of a Cutter program, Finish Pass header
+// included, is 79 characters or fewer, in mm and inch.
+test('cutter finish pass: every line is 79 characters or fewer', () => {
+  for (const imperial of [false, true]) {
+    const gen = makeQuickCutGenerator(imperial), k = imperial ? 1 / 25.4 : 1;
+    for (const finishAllowance of [0.3, 1.2345]) {
+      const p = Object.assign({}, base, { axis: 'y', origin: 'left', cutDirection: 'both', targetSize: base.targetSize * k,
+        cuttingLength: base.cuttingLength * k, depth: base.depth * k, depthOfCut: base.depthOfCut * k, bitDiameter: base.bitDiameter * k,
+        finishAllowance: finishAllowance * k });
+      for (const line of gen.generateCutterProgram(p).split('\n')) assert.ok(line.length <= 79, line.length + ': ' + line);
+    }
+  }
+});

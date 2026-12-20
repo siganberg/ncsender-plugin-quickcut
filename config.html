@@ -5765,6 +5765,8 @@
     return null;
   }
   function validateAll() {
+    // (the tool may have changed since the last run note: hide or show Finish Pass first)
+    markPenFinish();
     var unitFields = document.querySelectorAll('[data-unit]');
     for (var u = 0; u < unitFields.length; u++) normalizeUnitField(unitFields[u]);
     var rules = validationRules();
@@ -11578,7 +11580,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   function updateCornerHint() {
     var hint = $('qc-cor-hint');
     if (!hint) return;
-    var r = num('qc-cor-radius', 0), fin = num('qc-cor-finish', 0), bit = num('qc-bit', 0), u = state.unitLabel;
+    var r = num('qc-cor-radius', 0), fin = noSpinTool() ? 0 : num('qc-cor-finish', 0), bit = num('qc-bit', 0), u = state.unitLabel;
     var corner = $('qc-cor-corner').value.replace('-', ' ');
     var dir = $('qc-cor-direction').value;
     var dirText = dir === 'climb' ? 'Climb leaves a cleaner edge on a rigid machine.'
@@ -13096,10 +13098,15 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   }
   // Cutter's and Corner's Finish Pass hide with a pen or drag knife: it
   // doesn't bend away from the line, and the generator takes no finish pass.
+  // Finish Pass is hidden (and so not checked) for a tool that doesn't spin:
+  // the generator drops it for a pen, drag knife or laser (straightEntry).
+  var penFinishOff = null;
+  function noSpinTool() { return !!penTool() || bitToolIsLaser(); }
   function markPenFinish() {
-    var pen = !!penTool();
+    var pen = noSpinTool();
     [$('qc-cut-finish') && $('qc-cut-finish').closest('.qc-row-2'), $('qc-cor-finish') && $('qc-cor-finish').closest('.qc-field')]
       .forEach(function(el) { if (el) el.classList.toggle('qc-pen-off', pen); });
+    if (pen !== penFinishOff) { penFinishOff = pen; updateCornerHint(); }
   }
   // A pen or drag knife (its tool type), with its T number and Max plunge, or null.
   function penTool() {
@@ -13436,6 +13443,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     var n = bitToolNumber();
     if (n) state.bitMode = 'table';
     var table = (state.bitMode || 'table') === 'table';
+    markPenFinish();
     ROOT.querySelectorAll('.qc-bit-mode').forEach(function(m) { m.classList.toggle('qc-slide-right', !table); });
     ROOT.querySelectorAll('.qc-bit-mode button').forEach(function(b) {
       var on = b.getAttribute('data-m') === (table ? 'table' : 'size');
@@ -18060,7 +18068,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     cutter: { name: 'Cutter', notes: [
       'A parting cut: one line <strong>Target Size</strong> in from the chosen edge, so what you keep is that size (the bit radius is allowed for). Tap an edge in the preview to choose it; X0 Y0 is on that edge. Target Size 0 runs the bit&rsquo;s edge exactly on the line through X0 Y0.',
       'The tool feeds <strong>Cutting Length</strong> along <strong>Cut Axis</strong>. ' + HELP_DEPTH,
-      '<strong>Finish Pass</strong>: the depth passes run that much further into the waste, then one conventional pass at full depth cuts the kept edge, so a pass that pulled into it leaves no step. 0: none. Less than the bit&rsquo;s radius. Hidden with a pen or drag knife, which doesn&rsquo;t bend away from the line.',
+      '<strong>Finish Pass</strong>: the depth passes run that much further into the waste, then one conventional pass at full depth cuts the kept edge, so a pass that pulled into it leaves no step. 0: none. Less than the bit&rsquo;s radius. Hidden with a pen, drag knife or laser, which doesn&rsquo;t bend away from the line.',
       '<strong>Conventional</strong> is the safer default; <strong>Climb</strong> leaves a cleaner edge but needs a rigid machine. <strong>Both Ways</strong> alternates the depth passes, each starting where the last ended, to save the trip back (every other one climbs). Tap the arrow in the preview to switch.',
       HELP_CHAMFER + ' On Cutter, the chamfer bevels the edge of the piece you kept, along the cut, out and back: keep the XY zero edge, Target Size and Cutting Length the cut used; <strong>Cut Bit</strong> is the cut&rsquo;s width.' ] },
     corner: { name: 'Corner Radius', notes: [
@@ -21790,8 +21798,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
           'Cut Line: ' + perpAxis.toUpperCase() + '=' + cutPos.toFixed(3) + unitsLabel +
             ' (target ' + target + unitsLabel + ' + bit radius, sign from origin)',
           'Cut Direction: ' + cutDirection,
-          finish > 0 ? 'Finish Pass: depth passes ' + +finish.toFixed(isImperial ? 4 : 3) + unitsLabel +
-            ' into the waste, then one conventional pass at full depth on the cut line'
+          finish > 0 ? 'Finish Pass: ' + +finish.toFixed(isImperial ? 4 : 3) + unitsLabel +
+            ' into the waste, then one full-depth pass on the line'
             : finishBad ? 'WARNING: Finish Pass ignored: it must be less than the bit radius'
             : noSpin && params.finishAllowance > 0 ? 'Finish Pass: none, for a ' + noSpin : 'Finish Pass: none',
           'Origin (start side): ' + origin,
