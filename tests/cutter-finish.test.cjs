@@ -146,3 +146,12 @@ test('cutter finish pass: every line is 79 characters or fewer', () => {
     }
   }
 });
+
+// Off unless opted in: the dialog's Cutter Finish Pass starts at 0, so a
+// Cutter program is as quick as before the field existed.
+test('cutter finish pass: the dialog starts with it off (0)', () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'config.html'), 'utf8');
+  const tag = /<input[^>]*id="qc-cut-finish"[^>]*>/.exec(html);
+  assert.ok(tag, 'Finish Pass field');
+  assert.match(tag[0], /\bvalue="0"/);
+});
