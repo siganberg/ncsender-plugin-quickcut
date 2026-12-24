@@ -17513,6 +17513,10 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   function wirePolygonForm() {
     $('qc-poly-direction').addEventListener('change', updatePolygonPreview);
     $('qc-poly-kind').addEventListener('change', function() { showPolyKind(true); updatePolygonPreview(); kindPicked('polygon'); });
+    // wireTabs may already have restored the Star tab before this listener
+    // existed: show the kind the menu now holds (a star as if just picked,
+    // so it gets the star defaults too), as wireRectangleForm does.
+    showPolyKind(polyKind() === 'star');
     $('qc-poly-inner').addEventListener('input', updatePolygonPreview);
     // The side view shows Total Depth, Depth of Cut and the tabs' height.
     ['qc-poly-depth', 'qc-poly-step', 'qc-poly-tabs-height'].forEach(function(id) { $(id).addEventListener('input', updatePolygonPreview); });
