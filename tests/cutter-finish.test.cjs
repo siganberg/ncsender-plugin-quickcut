@@ -97,10 +97,10 @@ test('cutter: a negative Target Size is still refused', () => {
 });
 
 // The finish pass's line is Finish Pass into what the depth passes left, so
-// where it starts within reach of the stock (the far end, Cutting Length) it
-// may only rapid to above the top, then plunge at the Plunge Rate. The near
-// end is a radius and 2 mm out, beside the stock.
-test('cutter finish pass: no rapid below the top where the stock may reach', () => {
+// it only rapids to above the top, then plunges at the Plunge Rate: at the
+// far end (Cutting Length) the stock may reach the bit, and at the near end
+// too when X0 isn't on the stock's edge (Target Size 0 zeroes on the line).
+test('cutter finish pass: no rapid below the top at either end', () => {
   for (const imperial of [false, true]) {
     const gen = makeQuickCutGenerator(imperial), k = imperial ? 1 / 25.4 : 1;
     for (const axis of ['x', 'y']) for (const origin of axis === 'x' ? ['front', 'back'] : ['left', 'right'])
@@ -112,8 +112,7 @@ test('cutter finish pass: no rapid below the top where the stock may reach', () 
       const start = g[at + 1].match(axis === 'x' ? /X(-?[\d.]+)/ : /Y(-?[\d.]+)/), along = parseFloat(start[1]);
       const rapidZ = parseFloat(g[at + 3].match(/^G0 Z(-?[\d.]+)/)[1]);
       assert.match(g[at + 4], /^G1 Z/, 'plunges at the Plunge Rate');
-      if (along > 0) assert.ok(rapidZ > 0, `${axis} ${origin} ${cutDirection}: rapids to Z${rapidZ} at the far end`);
-      else assert.ok(along < -p.bitDiameter / 2, 'near end beside the stock');
+      assert.ok(rapidZ > 0, `${axis} ${origin} ${cutDirection}: rapids to Z${rapidZ} at the ${along > 0 ? 'far' : 'near'} end`);
     }
   }
 });

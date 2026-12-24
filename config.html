@@ -5580,11 +5580,11 @@
       rules = Object.assign({}, rules, { min: 0, label: patternRadiusMode(edgeRadius[1]) === 'inside' ? 'Inside Radius' : 'Outside Radius' });
     }
     // A honeycomb's X Count counts columns, the shifted ones too: up to
-    // twice the copies a row may hold, less one.
+    // twice the copies a row may hold (an even count fills the shifted rows).
     var honeyCount = /^qc-(\w+)-pattern-x-count$/.exec(id);
     if (honeyCount && $('qc-' + honeyCount[1] + '-pattern-style') && $('qc-' + honeyCount[1] + '-pattern-style').value === 'honeycomb'
       && Math.floor(num('qc-' + honeyCount[1] + '-pattern-y-count', 1)) > 1) {
-      rules = Object.assign({}, rules, { max: 2 * rules.max - 1 });
+      rules = Object.assign({}, rules, { max: 2 * rules.max });
     }
     if (rules.blankOk && !String(value).trim()) return null;
     var unitKind = $(id) && $(id).getAttribute('data-unit');
@@ -5716,7 +5716,7 @@
     }
     // An Outer cut's Gap is between the parts: the bit has to fit.
     var gapOf = /^qc-(\w+)-pattern-([xy])-dist$/.exec(id);
-    if (gapOf && patternGapMode(gapOf[1], gapOf[2]) && num('qc-' + gapOf[1] + '-pattern-' + gapOf[2] + '-count', 1) > 1 &&
+    if (gapOf && patternGapMode(gapOf[1], gapOf[2]) && patternFormCount(gapOf[1], gapOf[2]) > 1 &&
         $('qc-' + gapOf[1] + '-cut-type') && $('qc-' + gapOf[1] + '-cut-type').value === 'outer') {
       var gapBit = num('qc-bit', 0);
       if (Math.abs(n) < gapBit - 1e-9) return 'Gap must be at least the bit diameter (' + roundDisplay(gapBit) + ') on an Outer cut, for the bit to pass between the parts';
@@ -7184,7 +7184,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     if (typed && target === 0) {
       // 0: the bit's edge on the line through the origin, the bit on the side away from the zero edge.
       var perp = along === 'X' ? 'Y' : 'X', plus = side === 'front' || side === 'left';
-      hint.innerHTML = 'Zero <strong>' + perp + '</strong> on the line to cut and Z on top of the stock. The bit cuts along <strong>' + along +
+      hint.innerHTML = 'Zero <strong>' + perp + '</strong> on the line to cut, <strong>' + along + '</strong> on the stock\u2019s ' +
+        (along === 'X' ? 'left' : 'front') + ' edge and Z on top of the stock. The bit cuts along <strong>' + along +
         '</strong> with its edge exactly on <strong>' + perp + '0</strong>, the bit on the ' + (plus ? '+' : '-') + perp + ' side of it. ' + dirText;
       return;
     }
@@ -10372,6 +10373,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     if (cut.depth != null)          $('qc-cut-depth').value     = roundDisplay(mmToDisplay(cut.depth));
     if (cut.depthOfCut != null)     $('qc-cut-step').value      = roundDisplay(mmToDisplay(cut.depthOfCut));
     if (cut.finishAllowance != null) $('qc-cut-finish').value   = roundDisplay(mmToDisplay(cut.finishAllowance));
+    // A Cutter program saved before the Finish Pass existed had none.
+    else if (loaded && saved.cutter) $('qc-cut-finish').value = 0;
 
     var cor = saved.corner || {};
     if (cor.corner)                 $('qc-cor-corner').value    = cor.corner;
@@ -21865,13 +21868,12 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
         currentDepth = nextDepth;
       }
       if (finish > 0) {
-        // Fed along the cut line at full depth. Beside the stock (the near
-        // end, a radius and 2 mm out) the depth passes cut that deep, so it
-        // rapids to just above the floor; at the far end (Cutting Length)
-        // the stock may reach the bit, and the line is Finish Pass into what
-        // they left, so it plunges from above the top.
+        // Fed along the cut line at full depth. It plunges from above the top
+        // at either end: the line is Finish Pass into what the depth passes
+        // left, and the stock may reach the bit there (past Cutting Length at
+        // the far end; at the near end when X0 isn't on the stock's edge).
         var fz = -depth;
-        var fRapid = plusIsConventional ? parseFloat(slowPlungeStart) - depth : parseFloat(slowPlungeStart);
+        var fRapid = parseFloat(slowPlungeStart);
         var f0 = feedAxis === 'x' ? { x: convFrom, y: cutPos } : { x: cutPos, y: convFrom };
         var f1 = feedAxis === 'x' ? { x: convTo, y: cutPos } : { x: cutPos, y: convTo };
         lines.push('(Finish pass Z' + fz.toFixed(3) + ')');
