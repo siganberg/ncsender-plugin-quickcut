@@ -2169,7 +2169,7 @@
   .qc-chamfer-mode .qc-seg:has(+ :is(#qc-rect-cut-type, #qc-circ-cut-type, #qc-poly-cut-type, #qc-slt-cut-type)) button[data-v="clearing"] { display: none; }
   .qc-shp-big .qc-shp-floor { fill: var(--qc-m-b); opacity: 0.55; stroke: var(--qc-m-ink2); stroke-width: 0.3; }
   .qc-shp-big .qc-shp-bevelcut { fill: none; stroke: var(--qc-m-bevel); stroke-linejoin: round; }
-  .qc-shp-big .qc-shp-outline { fill: none; stroke: color-mix(in srgb, var(--color-text-primary) 35%, transparent); stroke-width: 0.35; }
+  .qc-shp-big .qc-shp-outline { fill: none; stroke: color-mix(in srgb, var(--color-text-primary) 35%, transparent); stroke-width: calc(0.35px * var(--qc-zs, 1)); }
   /* Dimensions as on Drill: accent arrows, the value in a pill. */
   .qc-shp-big .qc-shp-dim { stroke: var(--color-accent); stroke-width: 0.45; fill: none; }
   .qc-shp-big .qc-shp-ext, .qc-drl-big .qc-shp-ext { stroke: var(--color-text-secondary); stroke-width: 0.25; opacity: 0.7; }
@@ -2201,7 +2201,7 @@
   .qc-shp-big .qc-shp-cap { fill: var(--color-text-secondary); font-size: 3.4px; font-weight: 600; letter-spacing: 0.02em; }
   .qc-shp-big .qc-fig-pill--small { stroke-width: 0.4; }
   .qc-shp-big .qc-on-pill { fill: var(--color-text-primary) !important; font-weight: 600; }
-  .qc-shp-big .qc-shape-ideal { stroke-width: 0.3; stroke-dasharray: 0.9 0.9; }
+  .qc-shp-big .qc-shape-ideal { stroke-width: calc(0.3px * var(--qc-zs, 1)); stroke-dasharray: calc(0.9px * var(--qc-zs, 1)) calc(0.9px * var(--qc-zs, 1)); }
   /* The Pattern card's small preview: the copies are on the big view. */
   #qc-rect-pattern-body .qc-shape-preview-cell { display: none; }
   /* The other tabs' too: the big view shows the pattern, its measures,
@@ -7590,11 +7590,11 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   // Segments as a closed SVG path on copy Ti (topView's segsD, for the
   // Rectangle's own view).
   function concentricPathD(segs, Ti, s) {
-    var P = function(x, y) { var t = Ti(x * s, -y * s); return t.x.toFixed(2) + ',' + t.y.toFixed(2); };
+    var P = function(x, y) { var t = Ti(x * s, -y * s); return t.x.toFixed(3) + ',' + t.y.toFixed(3); };
     return segs.map(function(sg, i) {
       var head = i ? '' : 'M' + (sg.type === 'line' ? P(sg.x0, sg.y0) : P(sg.cx + sg.r * Math.cos(sg.a0), sg.cy + sg.r * Math.sin(sg.a0)));
       if (sg.type === 'line') return head + ' L' + P(sg.x1, sg.y1);
-      return head + ' A' + (sg.r * s).toFixed(2) + ',' + (sg.r * s).toFixed(2) + ' 0 ' + (Math.abs(sg.a1 - sg.a0) > Math.PI ? 1 : 0) + ' ' +
+      return head + ' A' + (sg.r * s).toFixed(3) + ',' + (sg.r * s).toFixed(3) + ' 0 ' + (Math.abs(sg.a1 - sg.a0) > Math.PI ? 1 : 0) + ' ' +
         (sg.dir === -1 || sg.a1 < sg.a0 ? 1 : 0) + ' ' + P(sg.cx + sg.r * Math.cos(sg.a1), sg.cy + sg.r * Math.sin(sg.a1));
     }).join(' ') + ' Z';
   }
@@ -8936,7 +8936,25 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     setPreviewZoomBar(cell, big);
     // Previews with a magnified origin view (originZoom) redraw for it.
     if (svg) redrawPreview(svg);
+    // Enlarged, a big pattern is drawn whole (small: its first copy), at
+    // another scale: its words again, from that.
+    ctm = svg && svg.qcTextScale !== 1 ? svg.getScreenCTM() : null;
+    if (ctm && before > 0 && Math.abs(1.3 * before / ctm.a / svg.qcTextScale - 1) > 0.05) refitWords(svg, Math.min(1, 1.3 * before / ctm.a));
     if (svg) watchPreviewZoom(svg, big);
+  }
+  // A top view's words at another size: the caption fitted and the
+  // dimensions laid out again, in the view as it was before they grew it.
+  function refitWords(svg, ts) {
+    svg.qcTextScale = ts;
+    svg.style.setProperty('--qc-ts', ts);
+    var D = svg.qcDims, cap = svg.querySelector('.qc-shp-cap');
+    if (D && D.view) svg.setAttribute('viewBox', D.view);
+    if (cap && svg.qcCapRoom) {
+      cap.removeAttribute('textLength');
+      cap.removeAttribute('lengthAdjust');
+      fitShapeCaption(svg, svg.qcCapRoom);
+    }
+    if (D) layoutDims(svg, true);
   }
   function closeEnlargedPreview() {
     var big = ROOT.querySelector('.qc-preview-big');
@@ -8997,6 +9015,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     svg.setAttribute('viewBox', svg.qcShown);
     var s = previewZoom(svg);
     svg.style.setProperty('--qc-ts', (svg.qcTextScale || 1) / s);
+    // The outlines keep their width on screen, zoomed in (--qc-zs).
+    svg.style.setProperty('--qc-zs', 1 / s);
     svg.classList.toggle('qc-zoomed', s > 1);
     fitAxes(svg);
     if (svg.qcDims) layoutDims(svg, false);
@@ -9013,6 +9033,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     svg.qcPanned = false; svg.qcPinching = false;
     clearTimeout(svg.qcRedrawSoon);
     svg.classList.remove('qc-zoomed', 'qc-panning');
+    svg.style.removeProperty('--qc-zs');
     if (!on || typeof MutationObserver !== 'function') return;
     var take = function() {
       var v = svg.getAttribute('viewBox');
@@ -9351,7 +9372,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   }
   // { svg, size } for a big view, or null without a pattern. P: the
   // program's X Y to the view's (X0 Y0 lands where the view draws it).
-  function bigPatternExtras(prefix, P, s, id) {
+  // `all`: every copy is drawn, however many, so their overlaps are too.
+  function bigPatternExtras(prefix, P, s, id, all) {
     var info = patternTraceFor(PATTERN_TAB_OF[prefix]);
     if (!info) return null;
     var out = '', F = function(v) { return v.toFixed(3); };
@@ -9359,6 +9381,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     // filter keeps it, in the warning colour. A hole's footprint is its cut
     // and inside, an Outside part's the inside of its toolpath (two parts'
     // cuts can share stock), a center line just the cut.
+    if (all && !info.each) info.each = patternCopies(info.trace);
     var each = info.each, cut = info.cutType;
     if (each && each.length > 1) {
       var filled = cut === 'inner' || cut === 'outer' || cut === 'clearing', outerOnly = cut === 'outer', w = 2 * info.bitRadius * s;
@@ -12278,6 +12301,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   // to fit rather than cut off at the sides.
   function fitShapeCaption(svg, room) {
     var cap = svg.querySelector('.qc-shp-cap');
+    svg.qcCapRoom = room;
     if (cap && cap.getBBox().width > room) {
       cap.setAttribute('textLength', room.toFixed(2));
       cap.setAttribute('lengthAdjust', 'spacingAndGlyphs');
@@ -12311,9 +12335,9 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   // through T (the preview's rotation). r = 0 gives square corners.
   // The arcs run clockwise on screen (sweep 1), which rotation keeps.
   function roundedRectPath(x, y, w, h, r, T) {
-    var P = function(px, py) { var q = T(px, py); return q.x.toFixed(2) + ',' + q.y.toFixed(2); };
+    var P = function(px, py) { var q = T(px, py); return q.x.toFixed(3) + ',' + q.y.toFixed(3); };
     if (!(r > 0)) return 'M' + P(x, y) + ' L' + P(x + w, y) + ' L' + P(x + w, y + h) + ' L' + P(x, y + h) + ' Z';
-    var A = ' A' + r.toFixed(2) + ',' + r.toFixed(2) + ' 0 0 1 ';
+    var A = ' A' + r.toFixed(3) + ',' + r.toFixed(3) + ' 0 0 1 ';
     return 'M' + P(x + r, y) + ' L' + P(x + w - r, y) + A + P(x + w, y + r) +
            ' L' + P(x + w, y + h - r) + A + P(x + w - r, y + h) +
            ' L' + P(x + r, y + h) + A + P(x, y + h - r) +
@@ -14097,7 +14121,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   // A path through points moved by dx, dy (preview units), closed.
   function pointsPathD(pts, dx, dy) {
     var d = '';
-    pts.forEach(function(q, m) { d += (m ? ' L' : 'M') + (q.x + dx).toFixed(2) + ',' + (q.y + dy).toFixed(2); });
+    pts.forEach(function(q, m) { d += (m ? ' L' : 'M') + (q.x + dx).toFixed(3) + ',' + (q.y + dy).toFixed(3); });
     return d + ' Z';
   }
   // Every copy's relieved outline. Copies turned alike have the same one,
@@ -14555,7 +14579,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     // generator places them), Cutter's hatch on the waste, the bit's band
     // and path, Width and Height in pills, X0 Y0 as the X / Y arrows. One
     // scale for both axes, fitted to the whole pattern.
-    var F = function(v) { return v.toFixed(2); };
+    var F = function(v) { return v.toFixed(3); };
     var gen = makeQuickCutGenerator(state.isImperial), params = readRectangleForm();
     var sized = W > 0 && H > 0, Wm = sized ? W : 50, Hm = sized ? H : 30;
     var copies = sized ? gen.computePatternPositions(params.pattern) : [{ x: 0, y: 0, rotDeg: 0 }];
@@ -14576,7 +14600,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     // caption gives the real one).
     var cwV = 0;
     var slotV = chf && sized && cutType === 'outer' ? Math.min(Math.max(0, num('qc-chamfer-cut-bit', 0)), 0.06 * Math.max(W, H), 0.15 * Math.min(W, H)) : 0;
-    var reach = chf ? (cutType === 'outer' ? slotV : 0.03 * Math.max(Wm, Hm)) : Math.max(edgeDir > 0 ? bitV : 0, insetPad('rect'));
+    var bare = chf ? (cutType === 'outer' ? slotV : 0.03 * Math.max(Wm, Hm)) : edgeDir > 0 ? bitV : 0;
+    var reach = chf ? bare : Math.max(bare, insetPad('rect'));
     // Inside and Pocket: the bit's center goes right into a square corner,
     // so its path stays square and the cut it leaves is rounded by the
     // bit (as drawn).
@@ -14586,28 +14611,31 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       var q = copies[i], a = ((q.rotDeg || 0) + turn) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
       return { x: q.x - p0.x + lx * ca - ly * sa, y: q.y - p0.y + lx * sa + ly * ca };
     }
-    var mb = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
-    copies.forEach(function(q, i) {
-      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function(k) {
-        var m = mpt(i, k[0] * (Wm / 2 + reach), k[1] * (Hm / 2 + reach));
-        mb.x0 = Math.min(mb.x0, m.x); mb.x1 = Math.max(mb.x1, m.x); mb.y0 = Math.min(mb.y0, m.y); mb.y1 = Math.max(mb.y1, m.y);
-      });
-    });
-    (rectConcentric || []).forEach(function(segs) {
+    function boxOf(reach) {
+      var mb = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      function add(m) { mb.x0 = Math.min(mb.x0, m.x); mb.x1 = Math.max(mb.x1, m.x); mb.y0 = Math.min(mb.y0, m.y); mb.y1 = Math.max(mb.y1, m.y); }
       copies.forEach(function(q, i) {
-        segs.forEach(function(sg) {
-          (sg.type === 'line' ? [[sg.x0, sg.y0], [sg.x1, sg.y1]] : [[sg.cx - sg.r, sg.cy - sg.r], [sg.cx + sg.r, sg.cy + sg.r], [sg.cx - sg.r, sg.cy + sg.r], [sg.cx + sg.r, sg.cy - sg.r]]).forEach(function(k) {
-            var m = mpt(i, k[0], k[1]);
-            mb.x0 = Math.min(mb.x0, m.x); mb.x1 = Math.max(mb.x1, m.x); mb.y0 = Math.min(mb.y0, m.y); mb.y1 = Math.max(mb.y1, m.y);
+        [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function(k) { add(mpt(i, k[0] * (Wm / 2 + reach), k[1] * (Hm / 2 + reach))); });
+        (rectConcentric || []).forEach(function(segs) {
+          segs.forEach(function(sg) {
+            (sg.type === 'line' ? [[sg.x0, sg.y0], [sg.x1, sg.y1]] : [[sg.cx - sg.r, sg.cy - sg.r], [sg.cx + sg.r, sg.cy + sg.r], [sg.cx - sg.r, sg.cy + sg.r], [sg.cx + sg.r, sg.cy - sg.r]])
+              .forEach(function(k) { add(mpt(i, k[0], k[1])); });
           });
         });
       });
-    });
+      return mb;
+    }
+    var exOrigin = sized ? gen.shapeOriginOffset('rectangle', params) : null;
+    var far = farOrigin(firstOnly && exOrigin, 'rect', exOrigin, boxOf(bare)), originOff = far.origin;
+    if (far.marks) reach = bare;
+    var mb = boxOf(reach);
     var s = Math.min(70 / Math.max(1e-6, mb.x1 - mb.x0), 52 / Math.max(1e-6, mb.y1 - mb.y0));
     var mcx = (mb.x0 + mb.x1) / 2, mcy = (mb.y0 + mb.y1) / 2;
     // A small bit is drawn bigger, to be seen; its path, its cut and its far
     // edge go with it, so the cut stays wholly off the part's edge.
-    if (bitV > 0 && !chf && bitV * s < 1.6) {
+    // Not in a big pattern (seen whole, enlarged), where it would be wider
+    // than the part: there it is to scale, to zoom in on.
+    if (bitV > 0 && !chf && bitV * s < 1.6 && copies.length <= RECT_PREVIEW_MAX) {
       bitV = 1.6 / s;
       if (!relief && cutType !== 'outer') CR = Math.max(Math.max(0, num('qc-rect-corner', 0)), bitV / 2);
     }
@@ -14712,7 +14740,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     // copy in turn, and as each loop closes its waste comes away (Inside
     // and Pocket: the middle drops out; Outside: once the last part is
     // free, the stock round them goes). A pause, then it starts over.
-    var F = function(v) { return v.toFixed(2); };
+    var F = function(v) { return v.toFixed(3); };
     // (The whole of a big pattern, enlarged, is drawn still: thousands of
     // animations keep the page busy, and move too little to see.)
     var live = !CUT_REDUCED && cuts.length > 0 && copies.length <= RECT_PREVIEW_MAX;
@@ -14732,12 +14760,19 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     // A copy's bit path. Where a tab stands the cut is shallower: that
     // stretch is drawn faint, the wood showing through, and kept out of
     // the full-depth path.
-    function kerfOf(i, which) {
-      var kerf = cuts.filter(function(c) { return c.i === i && (!which || which(c)); }).map(kerfCut).join('');
+    function kerfOf(i, which) { return kerfSet([i], which, i); }
+    // Every copy's, with one mask for all their tabs: a mask each, the size
+    // of the view, brought a big pattern down to a few frames a second.
+    function kerfAll(which) { return kerfSet(copies.map(function(q, i) { return i; }), which, 'all'); }
+    function kerfSet(list, which, name) {
+      var one = list.length === 1 ? list[0] : null;
+      var kerf = cuts.filter(function(c) { return (one == null || c.i === one) && (!which || which(c)); }).map(kerfCut).join('');
       // The tabs are on the rectangle's own loop.
-      var kw = bitV * s, runs = chf || (which && !which({ i: i })) ? [] : tabRuns('rect', copyTabSegs(i), kw);
+      var kw = bitV * s, runs = chf ? [] : [].concat.apply([], list.map(function(i) {
+        return which && !which({ i: i }) ? [] : tabRuns('rect', copyTabSegs(i), kw);
+      }));
       if (!runs.length) return kerf;
-      var id = 'qc-shp-tabmask-' + i, R = function(v) { return v.toFixed(2); };
+      var id = 'qc-shp-tabmask-' + name, R = function(v) { return v.toFixed(2); };
       return '<mask id="' + id + '" maskUnits="userSpaceOnUse" x="' + R(sxA - 5) + '" y="' + R(syA - 5) + '" width="' + R(sxB - sxA + 10) + '" height="' + R(syB - syA + 10) + '">' +
         '<rect x="' + R(sxA - 5) + '" y="' + R(syA - 5) + '" width="' + R(sxB - sxA + 10) + '" height="' + R(syB - syA + 10) + '" fill="#fff"/>' +
         runs.map(function(d) { return '<path d="' + d + '" fill="none" stroke="#000" stroke-width="' + R(kw + 0.4) + '"/>'; }).join('') + '</mask>' +
@@ -14776,7 +14811,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       if (cutType === 'outer') {
         clips = '<clipPath id="qc-shp-away"><path clip-rule="evenodd" d="' + stockD + ' ' + outlines.join(' ') + '"/></clipPath>';
         waste = stockSvg + '<path class="qc-shp-kerfcut" clip-path="url(#qc-shp-away)" d="' + outlines.join(' ') + '" stroke-width="' + F(2 * slotV * s) + '"/>' +
-          copies.map(function(q, i) { return kerfOf(i); }).join('');
+          kerfAll();
       } else {
         // Through: nothing in the openings (the stock is clipped round
         // them); with an Existing Depth, the floor shows, shaded.
@@ -14784,7 +14819,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
           waste = stockSvg + outlines.map(function(o, i) { return kerfOf(i) + '<path class="qc-shp-floor" d="' + o + '"/>'; }).join('');
         } else {
           clips = '<clipPath id="qc-shp-away"><path clip-rule="evenodd" d="' + stockD + ' ' + outlines.join(' ') + '"/></clipPath>';
-          waste = '<g clip-path="url(#qc-shp-away)">' + stockSvg + copies.map(function(q, i) { return kerfOf(i); }).join('') + '</g>';
+          waste = '<g clip-path="url(#qc-shp-away)">' + stockSvg + kerfAll() + '</g>';
         }
       }
     } else if (cutType === 'outer') {
@@ -14797,9 +14832,9 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       waste = '<g clip-path="url(#qc-shp-keep)">' + stockSvg + '</g>' +
         '<g clip-path="url(#qc-shp-away)">' + stockSvg +
           '<path fill="url(#qc-shp-waste)" fill-rule="evenodd" d="' + stockD + ' ' + bounds.join(' ') + '"/>' +
-          copies.map(function(q, i) { return kerfOf(i, isEdge); }).join('') +
+          kerfAll(isEdge) +
           goneAt(cutF) + '</g>' +
-        copies.map(function(q, i) { return kerfOf(i, function(c) { return !isEdge(c); }); }).join('');
+        kerfAll(function(c) { return !isEdge(c); });
     } else {
       // Inside / Pocket: each copy's middle (inside its outermost outline,
       // concentric copies and all), over the hole it leaves.
@@ -14807,9 +14842,9 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
         var at = doneAt[i];
         return '<path class="qc-shp-hole" d="' + o + '"' + (live ? ' opacity="0"' : '') + '>' + goneAt(at, true) + '</path>' +
           '<g><path fill="url(#qc-shp-waste)" d="' + o + '"/>' +
-          kerfOf(i) +
+          (live ? kerfOf(i) : '') +
           goneAt(at) + '</g>';
-      }).join('');
+      }).join('') + (live ? '' : kerfAll());
     }
     // Inside, the hole's edge (with Outside copies, the outermost one's).
     var parts = (cutType === 'outer' ? outlines : bounds).map(function(o, i) { return '<path class="qc-shp-outline" data-copy="' + i + '" d="' + o + '"/>'; }).join('');
@@ -14846,10 +14881,9 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     dimLaneSpecs = lanes;
     try { if (copies.length > 1) patternViewDims('rect', params, { x: 0, y: 0 }, V); } finally { dimLaneSpecs = null; }
     // The pattern's overlaps, radius circle and overall size (bigPatternExtras).
-    var exOrigin = sized ? gen.shapeOriginOffset('rectangle', params) : null;
-    var oRect = exOrigin ? V(exOrigin) : null, originOff = !!oRect && originOffView(firstOnly, oRect, sxA, syA, sxB, syB);
-    var ex = !chf && total > 1 && exOrigin ? bigPatternExtras('rect', function(p) { return V({ x: exOrigin.x + p.x, y: exOrigin.y + p.y }); }, s, 'qc-rect-big') : null;
-    var capText = (total > 1 ? total + ' copies' + (ex && ex.size ? ' (' + ex.size + ')' : '') + ' · ' : '') + (sized ? roundDisplay(W) + ' × ' + roundDisplay(H) + ' ' + u : '') +
+    var oRect = exOrigin ? V(exOrigin) : null;
+    var ex = !chf && total > 1 && exOrigin ? bigPatternExtras('rect', function(p) { return V({ x: exOrigin.x + p.x, y: exOrigin.y + p.y }); }, s, 'qc-rect-big', !firstOnly) : null;
+    var capText = (total > 1 ? (firstOnly ? 'first of ' : '') + total + ' copies' + (ex && ex.size ? ' (' + ex.size + ')' : '') + ' · ' : '') + (sized ? roundDisplay(W) + ' × ' + roundDisplay(H) + ' ' + u : '') +
       (chf ? ' · ' + roundDisplay(Math.max(0, num('qc-chamfer-width', 0))) + ' ' + u + ' chamfer'
         : ' · ' + { outer: 'outside cut', inner: 'inside cut', clearing: 'pocket' }[cutType]) +
       ((rectConcentric || []).length ? ' · ' + rectConcentric.length + (rectConcentric.length === 1 ? ' concentric copy' : ' concentric copies') : '') +
@@ -14915,7 +14949,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       var z = previewIsBig(svg) ? detailZoom('rect', fit, cr) : 0;
       var pts = [[x, y], [x + w / 2, y], [x + w, y], [x + w, y + h / 2], [x + w, y + h], [x + w / 2, y + h], [x, y + h], [x, y + h / 2]]
         .map(function(p) { var t = T(p[0], p[1]); return [t.x, t.y]; });
-      return figAxes(q.x, q.y) + insetMarks('rect', q.x, q.y, fit) +
+      return figAxes(q.x, q.y) + (far.marks ? '' : insetMarks('rect', q.x, q.y, fit)) +
         (z ? originZoom('rect', q.x, q.y, bitEdge(edgeD, cutType) + '<path class="qc-shape-fill" d="' + outline + '"/>' + ideal, pts, z, 'rect', fit) : '');
     }
     // Edge lengths of the tool path (the part size grown or shrunk by
@@ -14947,20 +14981,22 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   //     overlay(c, Ti): drawn over each copy (Keyhole's undercut)
   //   caption, origin (X0 Y0 about the first copy's center, mm)
   function topView(svg, sh) {
-    var F = function(v) { return v.toFixed(2); };
+    // Fine enough for a big pattern's small copies, zoomed in.
+    var F = function(v) { return v.toFixed(3); };
     var cutType = sh.cutType, copies = sh.copies, total = copies.length, turn = sh.turn || 0, firstOnly = firstCopyOnly(total, svg);
     if (firstOnly) copies = copies.slice(0, 1);
     var p0 = copies[0], b = sh.box, Wb = b.x1 - b.x0, Hb = b.y1 - b.y0, CR = sh.CR, relief = sh.relief;
     var bitD = Math.max(0, num('qc-bit', 0)), edgeDir = bitEdgeDir(cutType);
     var bitV = bitD;
-    var reach = Math.max(edgeDir > 0 ? bitV : 0, insetPad(sh.prefix));
+    var bare = edgeDir > 0 ? bitV : 0;
     // Chamfering (sh.chamfer), as the rectangle: the cut's already made (a
     // slot round a part, or an opening) and a V-bit bevels its top edge,
     // Chamfer Width wide, on the part's side (Outside) or the stock's
     // (Inside); drawn like the bit, a thin band whatever the size.
     var chf = !!sh.chamfer, cwV = 0;
     var slotV = chf && cutType === 'outer' ? Math.min(Math.max(0, num('qc-chamfer-cut-bit', 0)), 0.06 * Math.max(Wb, Hb), 0.15 * Math.min(Wb, Hb)) : 0;
-    if (chf) reach = Math.max(cutType === 'outer' ? slotV : 0.03 * Math.max(Wb, Hb), insetPad(sh.prefix));
+    if (chf) bare = cutType === 'outer' ? slotV : 0.03 * Math.max(Wb, Hb);
+    var reach = Math.max(bare, insetPad(sh.prefix));
     // Inside and Pocket: the bit's center goes right into a corner, so the
     // cut it leaves is rounded by the bit (as drawn).
     if (!relief && cutType !== 'outer' && !sh.smooth && !chf) CR = Math.min(Math.max(sh.typedCR, bitV / 2), sh.mostCR || bitV / 2);
@@ -14968,24 +15004,33 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       var q = copies[i], a = ((q.rotDeg || 0) + turn) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
       return { x: q.x - p0.x + lx * ca - ly * sa, y: q.y - p0.y + lx * sa + ly * ca };
     }
-    var mb = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, bb = { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 };
+    var bb = { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 };
     (sh.concentric || []).forEach(function(segs) {
       segs.forEach(function(sg) {
         var pts = sg.type === 'line' ? [[sg.x0, sg.y0], [sg.x1, sg.y1]] : [[sg.cx - sg.r, sg.cy - sg.r], [sg.cx + sg.r, sg.cy + sg.r]];
         pts.forEach(function(q) { bb.x0 = Math.min(bb.x0, q[0]); bb.x1 = Math.max(bb.x1, q[0]); bb.y0 = Math.min(bb.y0, q[1]); bb.y1 = Math.max(bb.y1, q[1]); });
       });
     });
-    copies.forEach(function(q, i) {
-      [[bb.x0 - reach, bb.y0 - reach], [bb.x1 + reach, bb.y0 - reach], [bb.x1 + reach, bb.y1 + reach], [bb.x0 - reach, bb.y1 + reach]].forEach(function(k) {
-        var m = mpt(i, k[0], k[1]);
-        mb.x0 = Math.min(mb.x0, m.x); mb.x1 = Math.max(mb.x1, m.x); mb.y0 = Math.min(mb.y0, m.y); mb.y1 = Math.max(mb.y1, m.y);
+    function boxOf(reach) {
+      var mb = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      copies.forEach(function(q, i) {
+        [[bb.x0 - reach, bb.y0 - reach], [bb.x1 + reach, bb.y0 - reach], [bb.x1 + reach, bb.y1 + reach], [bb.x0 - reach, bb.y1 + reach]].forEach(function(k) {
+          var m = mpt(i, k[0], k[1]);
+          mb.x0 = Math.min(mb.x0, m.x); mb.x1 = Math.max(mb.x1, m.x); mb.y0 = Math.min(mb.y0, m.y); mb.y1 = Math.max(mb.y1, m.y);
+        });
       });
-    });
+      return mb;
+    }
+    var far = farOrigin(firstOnly, sh.prefix, sh.origin, boxOf(bare)), originOff = far.origin;
+    if (far.marks) reach = bare;
+    var mb = boxOf(reach);
     var s = Math.min(70 / Math.max(1e-6, mb.x1 - mb.x0), 52 / Math.max(1e-6, mb.y1 - mb.y0));
     var mcx = (mb.x0 + mb.x1) / 2, mcy = (mb.y0 + mb.y1) / 2;
     // A small bit is drawn bigger, to be seen; its path, its cut and its far
     // edge go with it, so the cut stays wholly off the part's edge.
-    if (bitV > 0 && bitV * s < 1.6 && !chf) {
+    // Not in a big pattern (seen whole, enlarged), where it would be wider
+    // than the part: there it is to scale, to zoom in on.
+    if (bitV > 0 && bitV * s < 1.6 && !chf && copies.length <= RECT_PREVIEW_MAX) {
       bitV = 1.6 / s;
       if (!relief && cutType !== 'outer' && !sh.smooth) CR = Math.min(Math.max(sh.typedCR, bitV / 2), sh.mostCR || bitV / 2);
     }
@@ -15183,11 +15228,11 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     dims += pend.map(function(e) { return extSvg(e[0], e[1]); }).join('');
     dimLaneSpecs = lanes;
     try { if (copies.length > 1) patternViewDims(sh.prefix, sh.params, { x: 0, y: 0 }, V); } finally { dimLaneSpecs = null; }
-    var oq = V(sh.origin), originOff = originOffView(firstOnly, oq, sxA, syA, sxB, syB);
+    var oq = V(sh.origin);
     var kind = chf ? roundDisplay(Math.max(0, num('qc-chamfer-width', 0))) + ' ' + u + ' chamfer' : { outer: 'outside cut', inner: 'inside cut', clearing: 'pocket', center: 'center line' }[cutType];
     // The pattern's overlaps, radius circle and overall size (bigPatternExtras).
-    var ex = !chf && total > 1 ? bigPatternExtras(sh.prefix, function(p) { return V({ x: sh.origin.x + p.x, y: sh.origin.y + p.y }); }, s, 'qc-' + id) : null;
-    var capText = (total > 1 ? total + ' copies' + (ex && ex.size ? ' (' + ex.size + ')' : '') + ' · ' : '') + sh.caption + (kind ? ' · ' + kind : '') +
+    var ex = !chf && total > 1 ? bigPatternExtras(sh.prefix, function(p) { return V({ x: sh.origin.x + p.x, y: sh.origin.y + p.y }); }, s, 'qc-' + id, !firstOnly) : null;
+    var capText = (total > 1 ? (firstOnly ? 'first of ' : '') + total + ' copies' + (ex && ex.size ? ' (' + ex.size + ')' : '') + ' · ' : '') + sh.caption + (kind ? ' · ' + kind : '') +
       ((sh.concentric || []).length ? ' · ' + sh.concentric.length + (sh.concentric.length === 1 ? ' concentric copy' : ' concentric copies') : '') +
       (firstOnly ? firstCopyNote(total, originOff) : '');
     var cap = '<text class="qc-shp-cap" x="' + F((sxA + sxB) / 2) + '" y="' + F(syB + 5.5) + '" text-anchor="middle">' + capText + '</text>';
@@ -15220,7 +15265,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       .map(function(p) { var t = L(T, p[0], p[1]); return [t.x, t.y]; });
     dimLaneSpecs = lanes;
     var origin;
-    try { origin = originOff ? '' : figAxes(oq.x, oq.y) + insetMarks(sh.prefix, oq.x, oq.y, s); } finally { dimLaneSpecs = null; }
+    try { origin = originOff ? '' : figAxes(oq.x, oq.y) + (far.marks ? '' : insetMarks(sh.prefix, oq.x, oq.y, s)); } finally { dimLaneSpecs = null; }
     origin += z && !originOff ? originZoom(sh.prefix, oq.x, oq.y, bitEdge(edgeD, cutType) + '<path class="qc-shape-fill" d="' + outline + '"/>' + ideal, zpts, z, sh.prefix, s) : '';
     var over = sh.overlay ? copies.map(function(q, i) { return sh.overlay(c, Tc(i)); }).join('') : '';
     svg.innerHTML = shapePreviewDefs('qc-' + sh.prefix) + defs + waste +
@@ -16607,6 +16652,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       // Zoomed in, a drag moves the drawing instead; a pinch puts back
       // whatever its first finger turned.
       if (svg.qcPinching) {
+        turnDeg = null;
         if (twisting && String(baseDeg) !== input.value) { input.value = baseDeg; input.dispatchEvent(new Event('input', { bubbles: true })); }
         return;
       }
@@ -16636,9 +16682,29 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       // With an offset the snapped angle can be just below 0.
       deg = ((deg % 360) + 360) % 360;
       showDragAngle(cell, input, deg);
-      if (String(deg) === input.value) return;
+      turnTo(deg);
+    }
+    // A big pattern takes a while to draw: while it is dragged round, the
+    // next drawing waits three times as long as the last one took (the
+    // angle shown keeps up), and the end of the drag draws the last angle.
+    var turnWait = null, turnAt = 0, turnDeg = null;
+    function turnTo(deg) {
+      turnDeg = deg;
+      if (turnWait) return;
+      var left = turnAt - performance.now();
+      if (left > 0) turnWait = setTimeout(turnNow, left); else turnNow();
+    }
+    function turnNow() {
+      clearTimeout(turnWait);
+      turnWait = null;
+      var deg = turnDeg;
+      turnDeg = null;
+      if (deg == null || String(deg) === input.value) return;
+      var t = performance.now(), took;
       input.value = deg;
       input.dispatchEvent(new Event('input', { bubbles: true }));
+      took = performance.now() - t;
+      turnAt = took > 40 ? performance.now() + 3 * took : 0;
     }
     svg.addEventListener('pointerdown', function(ev) {
       // A second finger pinches (wirePreviewZoom); the first one's twist
@@ -16657,6 +16723,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     });
     svg.addEventListener('pointermove', function(ev) { if (dragging) setFromPointer(ev); });
     svg.addEventListener('pointerup', function(ev) {
+      if (dragging) turnNow();
       if (dragging && (twisting || !relative)) markPreviewPick();
       // The click after a twist isn't a tap (Circle's and Drill's own picks).
       if (dragging && twisting) { svg.qcJustTwisted = true; setTimeout(function() { svg.qcJustTwisted = false; }, 0); }
@@ -16664,7 +16731,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       dragging = false;
     });
     svg.addEventListener('pointerup', function() { hideDragAngle(cell); svg.classList.remove('qc-twisting'); });
-    svg.addEventListener('pointercancel', function() { dragging = false; hideDragAngle(cell); svg.classList.remove('qc-twisting'); });
+    svg.addEventListener('pointercancel', function() { turnNow(); dragging = false; hideDragAngle(cell); svg.classList.remove('qc-twisting'); });
   }
 
   function wireKeyholeForm() {
@@ -16760,17 +16827,29 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     return total > RECT_PREVIEW_MAX && !(total <= FULL_PREVIEW_MAX && previewIsBig(svg));
   }
   function firstCopyNote(total, originOff) {
-    return ' · first copy shown' + (total <= FULL_PREVIEW_MAX ? ', enlarge for all' : originOff ? ', X0 Y0 off view' : '');
+    return total <= FULL_PREVIEW_MAX ? ' · enlarge for all' : originOff ? ' · X0 Y0 off view' : '';
   }
-  // With only the first copy drawn, X0 Y0 is where the whole
-  // pattern puts it (often the pattern's middle: 24 in off, for 48 x 48 copies
-  // an inch apart). Off the drawing like that it is left out (no crosshair, no
-  // lane kept clear of it, no offsets measured to it), or the dimensions would
-  // run out past it and the view shrink the one copy to a speck. (q: X0 Y0 in
-  // view units; the box: the stock round what is drawn.)
-  function originOffView(firstOnly, q, x0, y0, x1, y1) {
-    var m = 14;
-    return firstOnly && !(q.x >= x0 - m && q.x <= x1 + m && q.y >= y0 - m && q.y <= y1 + m);
+  // With only the first copy drawn, X0 Y0 is where the whole pattern puts it
+  // (often the pattern's middle: 24 in off, for 48 x 48 copies an inch
+  // apart). Off the drawing like that it is left out (no crosshair, no lane
+  // kept clear of it, no offsets measured to it), or the dimensions would
+  // run out past it and the view shrink the one copy to a speck.
+  // o: X0 Y0 about the first copy's center; mb: that copy's box, without
+  // room for an Inset or Shift (both machine units).
+  //   .origin  X0 Y0 is off the drawing
+  //   .marks   so are its offsets: also when a Shift runs from a near
+  //            X0 Y0 to the pattern's own dot, far away
+  function farOrigin(firstOnly, prefix, o, mb) {
+    if (!firstOnly) return { origin: false, marks: false };
+    var s = Math.min(70 / Math.max(1e-6, mb.x1 - mb.x0), 52 / Math.max(1e-6, mb.y1 - mb.y0));
+    // The stock's margin round the copy (11), and a little past it.
+    var m = 25, cx = (mb.x0 + mb.x1) / 2, cy = (mb.y0 + mb.y1) / 2;
+    function off(x, y) {
+      return !(Math.abs(x - cx) * s <= (mb.x1 - mb.x0) / 2 * s + m && Math.abs(y - cy) * s <= (mb.y1 - mb.y0) / 2 * s + m);
+    }
+    var el = $('qc-' + prefix + '-inset'), ins = el && !el.disabled && insetShiftMode(prefix) ? insetXY(prefix) : null;
+    var origin = off(o.x, o.y);
+    return { origin: origin, marks: origin || !!ins && off(o.x + (ins.x || 0), o.y + (ins.y || 0)) };
   }
   function updateDrillPreview() {
     // Drawn when Drill is in view (switchTab draws it on the way in).
@@ -16889,7 +16968,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   // to show them as drawn; a zoom lays them out again in the same box.
   var dimSeq = 0;
   function setDims(svg, specs, o) {
-    svg.qcDims = specs && specs.length ? { specs: specs, o: o } : null;
+    svg.qcDims = specs && specs.length ? { specs: specs, o: o, view: svg.getAttribute('viewBox') } : null;
     layoutDims(svg, true);
   }
   function layoutDims(svg, grow) {
