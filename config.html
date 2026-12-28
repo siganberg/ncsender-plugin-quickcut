@@ -14094,6 +14094,24 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     return (style === 'dogbone' || style === 'tbone') && (cutType === 'inner' || cutType === 'clearing') &&
       Math.max(0, num('qc-' + prefix + '-corner', 0)) < Math.max(0, num('qc-bit', 0)) / 2 ? style : null;
   }
+  // A path through points moved by dx, dy (preview units), closed.
+  function pointsPathD(pts, dx, dy) {
+    var d = '';
+    pts.forEach(function(q, m) { d += (m ? ' L' : 'M') + (q.x + dx).toFixed(2) + ',' + (q.y + dy).toFixed(2); });
+    return d + ' Z';
+  }
+  // Every copy's relieved outline. Copies turned alike have the same one,
+  // moved, so it is worked out once per angle (it is slow to work out: 2304
+  // copies took most of a second). `Tc(i)` is copy i's drawing transform;
+  // `pointsOf(Ti)` its outline's points.
+  function reliefOutlines(copies, Tc, pointsOf) {
+    var byAngle = {};
+    return copies.map(function(q, i) {
+      var Ti = Tc(i), o = Ti(0, 0), k = String(q.rotDeg || 0);
+      var c = byAngle[k] || (byAngle[k] = { o: o, pts: pointsOf(Ti) });
+      return pointsPathD(c.pts, o.x - c.o.x, o.y - c.o.y);
+    });
+  }
   // The outline a relieved cut leaves, in preview units. At each corner
   // the bit sweeps a stadium from P, its centre at the corner of its
   // usual path, out to C, where it stops: Dog-bone along the bisector,
@@ -14102,14 +14120,13 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   // edge, the more horizontal one when equal; with pinwheel, always the
   // edge coming in, verts being in the cut's CCW order). The outline
   // follows that stadium wherever it isn't already inside the cut: past
-  // the walls, and round the corner the bit leaves uncut.
-  function reliefOutline(verts, rP, rcP, style, pinwheel, along) {
+  // the walls, and round the corner the bit leaves uncut. Its points.
+  function reliefPoints(verts, rP, rcP, style, pinwheel, along) {
     // along 'width' / 'height' (Rectangle): T-bones run along that side,
     // verts[0] to [1] being the width and [0] to [3] the height.
     var axis = along === 'width' ? { x: verts[1].x - verts[0].x, y: verts[1].y - verts[0].y }
       : along === 'height' ? { x: verts[3].x - verts[0].x, y: verts[3].y - verts[0].y } : null;
     var n = verts.length, paths = [], toolPath = [];
-    var f = function(q) { return q.x.toFixed(2) + ',' + q.y.toFixed(2); };
     var len = function(i) { var q = verts[(i + 1) % n]; return Math.hypot(q.x - verts[i].x, q.y - verts[i].y); };
     var dot = function(a, b) { return a.x * b.x + a.y * b.y; };
     var sub = function(a, b) { return { x: a.x - b.x, y: a.y - b.y }; };
@@ -14217,9 +14234,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       var traced = tracedCutOutline(toolPath, rP);
       if (traced) all = traced;
     }
-    var d = '';
-    all.forEach(function(pt, m) { d += (m ? ' L' : 'M') + f(pt); });
-    return d + ' Z';
+    return all;
   }
   function selfCrosses(P) {
     var n = P.length;
@@ -14605,10 +14620,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     var shortSide = Math.min(W, H);
     var cr = CR > 0 ? Math.min(CR * s, Math.min(w, h) / 2) : 0;
     var rP = bitD / 2 * s;
-    function outlineOf(Ti) {
-      return relief && shortSide > 0
-        ? reliefOutline([Ti(x, y), Ti(x + w, y), Ti(x + w, y + h), Ti(x, y + h)], rP, cr, relief, false, $('qc-rect-tbone-along').value)
-        : roundedRectPath(x, y, w, h, cr, Ti);
+    function reliefOf(Ti) {
+      return reliefPoints([Ti(x, y), Ti(x + w, y), Ti(x + w, y + h), Ti(x, y + h)], rP, cr, relief, false, $('qc-rect-tbone-along').value);
     }
     // grown by g SVG units (negative: shrunk), corners kept concentric.
     function grownOf(Ti, g) {
@@ -14616,7 +14629,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       if (!(gw > 0.3 && gh > 0.3)) return '';
       return roundedRectPath(x - g, y - g, gw, gh, Math.min(Math.max(0, cr + g), Math.min(gw, gh) / 2), Ti);
     }
-    var outlines = copies.map(function(q, i) { return outlineOf(Tc(i)); });
+    var outlines = relief && shortSide > 0 ? reliefOutlines(copies, Tc, reliefOf)
+      : copies.map(function(q, i) { return roundedRectPath(x, y, w, h, cr, Tc(i)); });
     var edges = edgeDir && bitV > 0 ? copies.map(function(q, i) { return grownOf(Tc(i), edgeDir * bitV * s); }) : [];
     var outline = outlines[0], edgeD = edges[0] || '';
     var typedCR = Math.max(0, num('qc-rect-corner', 0));
@@ -14699,7 +14713,9 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     // and Pocket: the middle drops out; Outside: once the last part is
     // free, the stock round them goes). A pause, then it starts over.
     var F = function(v) { return v.toFixed(2); };
-    var live = !CUT_REDUCED && cuts.length > 0;
+    // (The whole of a big pattern, enlarged, is drawn still: thousands of
+    // animations keep the page busy, and move too little to see.)
+    var live = !CUT_REDUCED && cuts.length > 0 && copies.length <= RECT_PREVIEW_MAX;
     var nConc = (rectConcentric || []).length;
     var cutT = Math.min(40, (cutType === 'clearing' ? 6 : 4) + (3 + 2 * nConc) * copies.length), loopT = cutT + 2.2, cutF = cutT / loopT;
     // When each cut starts and ends (a share of the run by its length), and
@@ -14995,12 +15011,11 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       return d + (close ? ' Z' : '');
     }
     function lenOf(segs) { return (segs || []).reduce(function(t, sg) { return t + sg.len; }, 0) * s; }
-    function outlineOf(Ti) {
-      return relief
-        ? reliefOutline(sh.reliefPts.map(function(q) { return L(Ti, q.x, q.y); }), bitD / 2 * s, sh.typedCR * s, relief)
-        : segsD(sh.offset(0, CR), Ti, true);
+    function reliefOf(Ti) {
+      return reliefPoints(sh.reliefPts.map(function(q) { return L(Ti, q.x, q.y); }), bitD / 2 * s, sh.typedCR * s, relief);
     }
-    var outlines = copies.map(function(q, i) { return outlineOf(Tc(i)); });
+    var outlines = relief ? reliefOutlines(copies, Tc, reliefOf)
+      : copies.map(function(q, i) { return segsD(sh.offset(0, CR), Tc(i), true); });
     var edges = edgeDir && bitV > 0 ? copies.map(function(q, i) { return segsD(sh.offset(edgeDir * bitV, CR), Tc(i), true); }) : [];
     var outline = outlines[0], edgeD = edges[0] || '';
     var ideal = CR > sh.typedCR + 1e-9 && !sh.smooth ? idealOutline(segsD(sh.offset(0, sh.typedCR), T, true)) : '';
@@ -15064,7 +15079,9 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     var cwCut = cutsClockwiseNow(sh.prefix, cutType);
     if (cwCut) cuts.forEach(function(c) { c.d = reversePathD(c.d); });
     var paths = cuts.map(function(c) { return c.d; });
-    var live = !CUT_REDUCED && cuts.length > 0;
+    // (The whole of a big pattern, enlarged, is drawn still: thousands of
+    // animations keep the page busy, and move too little to see.)
+    var live = !CUT_REDUCED && cuts.length > 0 && copies.length <= RECT_PREVIEW_MAX;
     var nConc = (sh.concentric || []).length;
     var cutT = Math.min(40, (cutType === 'clearing' ? 6 : 4) + (3 + 2 * nConc) * copies.length), loopT = cutT + 2.2, cutF = cutT / loopT;
     var totalLen = cuts.reduce(function(t, c) { return t + c.len; }, 0) || 1, run = 0, doneAt = copies.map(function(q, i) { return cutF * (i + 1) / copies.length; });
