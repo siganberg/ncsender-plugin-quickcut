@@ -8161,8 +8161,11 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
         chain.push(part);
         moves.push(mc);
         end = { x: m.x1, y: m.y1 };
+        // (A ramp in ends at 3 decimals, where the lap runs at 5: a point it
+        // passed is one within a thousandth. The move's own start only
+        // counts if it's the very same, a full circle.)
         for (var j = 0; j < verts.length; j++) {
-          if (same(verts[j], end)) { loops.push(chain.slice(j)); loopMoves.push(moves.slice(j)); break; }
+          if (j < verts.length - 1 ? Math.hypot(verts[j].x - end.x, verts[j].y - end.y) < 1.1e-3 : same(verts[j], end)) { loops.push(chain.slice(j)); loopMoves.push(moves.slice(j)); break; }
         }
         verts.push(end);
       });
@@ -8223,10 +8226,12 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       var loopKey = idOf(sigs.slice().sort(function(a, b) { return a - b; }).join(','));
       var area = 0;
       moves.forEach(function(m) {
-        var q = patternRadiusPart(m);
+        // (patternRadiusPart runs every arc counter-clockwise: a clockwise
+        // one, on a Climb lap, counts the other way)
+        var q = patternRadiusPart(m), dir = m.cx !== undefined && m.cw ? -1 : 1;
         for (var k = 0; k < 8; k++) {
           var a = patternRadiusPoint(q, k / 8), b = patternRadiusPoint(q, (k + 1) / 8);
-          area += a.u * b.v - b.u * a.v;
+          area += dir * (a.u * b.v - b.u * a.v);
         }
       });
       var side = area > 0 ? 1 : -1;
