@@ -6596,6 +6596,17 @@ return { MATERIALS: MATERIALS, startingFeeds: startingFeeds };
 if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
 /* END ncsender-feeds */
   var startingFeeds = NcFeeds.startingFeeds;
+  // A keyhole bit's starting feeds: startingFeeds sizes them for an end mill
+  // taking shallow passes, but the head cuts its whole depth in one pass, on
+  // a thin neck. So half an end mill's feed, at most 60 in/min (what Amana
+  // gives its 3/8" one in hardwood), by the style, and a slow 10 in/min
+  // plunge, since the head goes straight down.
+  function keyholeFeeds(bitMm, flutes, material, limits, style) {
+    var L = limits || {}, m = NcFeeds.MATERIALS[material] || NcFeeds.MATERIALS.mdf, f = startingFeeds(bitMm, flutes, material, L, 'average');
+    var push = style === 'aggressive' ? 1.25 : style === 'conservative' && !m.keepChip ? 0.75 : 1;
+    var feed = Math.round(Math.min(L.maxFeed || Infinity, Math.min(f.feedMm / 2, 1524) * push));
+    return { rpm: f.rpm, chipMm: feed / (f.rpm * (flutes >= 1 ? flutes : 2)), feedMm: feed, plungeMm: Math.round(Math.min(254, f.plungeMm, feed * 0.3)), keyhole: true };
+  }
 
   // Length / feed fields are type="text" (a number input throws away
   // "1/4\"" before JS can see it). On blur, rewrite what was typed as a
@@ -10236,8 +10247,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     }
     // Kept with the next save, so the menu still reads MDF / Plywood.
     if (fresh) initialConfig = Object.assign(initialConfig || {}, { common: Object.assign({}, common, { material: 'mdf', feedsAuto: true }) });
-    var firstFeeds = function(bitMm) {
-      return startingFeeds(bitMm, state.flutes, 'mdf', feedsLimits(), state.feedsStyle);
+    var firstFeeds = function(bitMm, keyhole) {
+      return (keyhole ? keyholeFeeds : startingFeeds)(bitMm, state.flutes, 'mdf', feedsLimits(), state.feedsStyle);
     };
     if (fresh) $('qc-rpm').value = firstFeeds(3.175).rpm;
     if (!loaded) {
@@ -10265,7 +10276,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       if (loaded && !saved[shape]) return;
       var s = saved[shape] || {};
       var firstBit = shape === 'keyhole' && !loaded ? keyholeFirstBitMm() : common.bitDiameter;
-      var first = fresh ? firstFeeds(firstBit || 3.175) : {};
+      var first = fresh ? firstFeeds(firstBit || 3.175, shape === 'keyhole') : {};
       state.toolByShape[shape] = s.tool || {
         // A Keyhole's first bit is a common keyhole bit (keyholeFirstBitMm).
         bitDiameter:    firstBit,
@@ -13029,7 +13040,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     // Picking the material fills Depth of Cut in again, even a typed one.
     var dpre = state.chamferMode ? null : TAB_PREFIX[state.currentTab];
     if (!quiet && dpre && state.stepTyped[dpre]) { delete state.stepTyped[dpre]; persistSettings({ common: { stepTyped: state.stepTyped } }); }
-    var f = startingFeeds(bit, state.flutes, v, feedsLimits(), state.feedsStyle, deepFeeds(dpre));
+    var f = dpre === 'key' ? keyholeFeeds(bit, state.flutes, v, feedsLimits(), state.feedsStyle)
+      : startingFeeds(bit, state.flutes, v, feedsLimits(), state.feedsStyle, deepFeeds(dpre));
     // Never deeper than the Total Depth: one pass then cuts it all.
     var stepMm = stepWithinDepth(dpre, f.stepMm);
     $('qc-rpm').value = f.rpm;
@@ -13052,7 +13064,10 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       roundDisplay(mmToDisplay(bit)) + ' ' + u + ' bit: ' + f.rpm + ' RPM, ' + chip + ' ' + u + ' a tooth' +
       (f.rpmLowered ? ', RPM lowered so the feed doesn\u2019t thin the chip' : '') +
       (f.rpmRaised ? ', RPM raised so a small bit keeps its chip' : '') +
-      (f.capped ? ', feed held to ' + (f.maxFeedMm !== 4000 ? 'the machine\u2019s max' : 'the 4000 mm/min starting limit') : '') + '. Depth of Cut ' + roundDisplay(mmToDisplay(stepMm)) + ' ' + u +
+      (f.capped ? ', feed held to ' + (f.maxFeedMm !== 4000 ? 'the machine\u2019s max' : 'the 4000 mm/min starting limit') : '') +
+      (f.keyhole ? ', slower than an end mill: the head cuts its whole depth in one pass' : '') +
+      // (Keyhole and Drill have no Depth of Cut)
+      (pre && !$('qc-' + pre + '-step') ? '' : '. Depth of Cut ' + roundDisplay(mmToDisplay(stepMm)) + ' ' + u) +
       (f.passes ? ' (' + (f.passes === 1 ? 'one full-depth pass' : f.passes + ' equal passes') + ' for a compression bit)' : '') +
       (f.deepChip < 1 ? ', a deep pass: chip ' + Math.round(f.deepChip * 100) + '%' : '') +
       ($('qc-' + pre + '-stepover') && pre !== 'plan' ? ', Stepover ' + f.stepoverPct + '%' : '') + '.' +
@@ -18070,7 +18085,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     keyhole: { name: 'Keyhole', notes: [
       'For a keyhole (T-slot) bit: one plunge to <strong>Total Depth</strong>, cut <strong>Slot Length</strong> along <strong>Slot Angle</strong>, retrace to the hole, and lift out there. Set <strong>Bit Diameter</strong> to the bit&rsquo;s head (it starts at a 3/8&quot; bit, 10 mm on a metric install); it starts with <strong>Slot Length</strong> (hole centre to slot-end centre) at 1.5 times that. The menu on its label picks how the slot is set: <strong>Slot Length</strong> is a distance, which changing the bit leaves alone; <strong>Slot Ratio</strong> is a multiple of the Bit Diameter (1.5 to start), so the slot follows the bit. Switching converts the number, so the slot stays the same. In the preview the solid outline is the keyhole at the surface (the plunge hole and the narrow slot the shank leaves, drawn at half the head&rsquo;s width) and the dashed one the head&rsquo;s path under it.',
       '<strong>Slot Angle</strong> is counter-clockwise from +X (90&deg; runs toward the back). Twist the preview to turn the slot, in half degrees; it snaps to 0, 90, 180 and 270&deg; within 5&deg; and sticks at other miter angles such as 22.5 and 45&deg;.',
-      'There&rsquo;s no Depth of Cut: a shallower pass would cut the narrow neck out to the full head width.',
+      'There&rsquo;s no Depth of Cut: a shallower pass would cut the narrow neck out to the full head width. Since the head cuts it all in one pass, picking the Material fills in half an end mill&rsquo;s feed, at most 60 in/min (1524 mm/min) on Average, and a plunge of at most 10 in/min (254 mm/min). Go slower still for a small part, or one that isn&rsquo;t held firmly.',
       'X0 Y0 starts at the <strong>plunge hole</strong>; tap it on the preview to go back to it. The Origin picker&rsquo;s dots are the box around the whole cut, which you can also tap on the preview: a corner, edge midpoint or its center.',
       HELP_CHAMFER + ' On Keyhole, the chamfer goes round the opening at the surface (the head&rsquo;s hole and the neck&rsquo;s slot), and the card asks for the <strong>Keyhole Bit</strong> (its head) and its <strong>Neck</strong> (blank: half the head), as the Tool card holds the V-bit; keep the Origin and pattern the keyhole program used.' ] },
     drill: { name: 'Drill', notes: [
