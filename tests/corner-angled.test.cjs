@@ -209,3 +209,16 @@ test('no move goes nowhere, and no arc ends where it starts', () => {
     }
   }
 });
+
+test('every cutting move is at the Feed Rate, when a move that rounds to nothing is left out too', () => {
+  // A 0.12 x 0.16 in cut with a 0.064 in bit: its first move in rounds onto the second.
+  for (const [X, Y, bit] of [[30, 40, 1.6], [40, 30, 1.6], [3, 4, 1.6], [24, 10, 0.25]]) for (const corner of CORNERS) for (const cutDirection of ['conventional', 'climb']) {
+    const g = makeQuickCutGenerator(true).generateCornerProgram(params({ cutX: X / 250, cutY: Y / 250, bitDiameter: bit / 25, finishAllowance: 0, depth: 0.02, depthOfCut: 0.02, feedRate: 60, plungeFeedRate: 10, corner, cutDirection }));
+    let f = 0;
+    g.split('\n').forEach((l) => {
+      const m = /^G[123] [^;(]*F([\d.]+)/.exec(l);
+      if (m) f = +m[1];
+      if (/^G[123] X/.test(l)) assert.equal(f, 60, [X, Y, corner, cutDirection, l].join(' '));
+    });
+  }
+});

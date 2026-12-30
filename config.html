@@ -5818,10 +5818,11 @@
       }
     }
     // An angled corner's rounding: past this no straight cut is left (a
-    // digit over is a rounded maximum, which readCornerForm brings back).
+    // digit and a half over is a maximum whose sizes were each rounded,
+    // which readCornerForm brings back).
     if (id === 'qc-cor-edge-corner') {
       var cMost = cornerRoundingMax(), cDigit = state.isImperial ? 1e4 : 1e3, cShown = Math.floor(cMost * cDigit) / cDigit;
-      if (isFinite(cMost) && n > cMost + 1.001 / cDigit) return 'Corner Radius must not exceed ' + cShown + ' (no straight cut is left: that\u2019s Style Radius)';
+      if (isFinite(cMost) && n > cMost + 1.5 / cDigit) return 'Corner Radius must not exceed ' + cShown + ' (no straight cut is left: that\u2019s Style Radius)';
     }
     if (id === 'qc-cut-step' || id === 'qc-cor-step') {
       var kTot = okNum(id === 'qc-cor-step' ? 'qc-cor-depth' : 'qc-cut-depth');
@@ -22276,13 +22277,14 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
           lines.push('G1 Z' + z.toFixed(3) + ' F' + plungeFeedRate);
         }
         // In to the edge, along it, and out beside the stock.
-        for (var i = 1; i < n; i++) {
+        for (var i = 1, fed = false; i < n; i++) {
           var from = at(i - 1), to = at(i), seg = path[up ? i : n - i];
           // Nowhere to go once rounded (an arc to its own start is a full turn).
           if (fixed(to.x, 5) === fixed(from.x, 5) && fixed(to.y, 5) === fixed(from.y, 5)) continue;
           lines.push((seg.cx == null ? 'G1' : ccw ? 'G3' : 'G2') + ' X' + fixed(to.x, 5) + ' Y' + fixed(to.y, 5) +
             (seg.cx == null ? '' : ' I' + fixed(sx * seg.cx - from.x, 5) + ' J' + fixed(sy * seg.cy - from.y, 5)) +
-            (i === 1 ? ' F' + feedRate : ''));
+            (fed ? '' : ' F' + feedRate));
+          fed = true;
         }
         var e = at(n - 1);
         here = { end: up ? 1 : 0, z: z, x: e.x, y: e.y };
