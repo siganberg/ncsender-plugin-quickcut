@@ -44,15 +44,23 @@ test('a slow Z axis brings the RPM down before the bite', () => {
 });
 
 test('QuickCut\u2019s old end mill feeds are told from typed ones', () => {
-  assert.equal(isEndMillFill(3.175, 18000, 643, 193, PI), true); // the program that burned: hardwood, Aggressive, 1 flute
-  assert.equal(isEndMillFill(3.175, 18000, 386, 116, PI), true); // Conservative
-  assert.equal(isEndMillFill(3.175, 12000, 386, 116, PI), false); // an RPM typed
-  assert.equal(isEndMillFill(12.7, 18000, 635, 381, PI), false); // 25 / 15 in/min typed on Keyhole
+  assert.equal(isEndMillFill(3.175, 643, 193, PI), true); // the program that burned: hardwood, Aggressive, 1 flute
+  assert.equal(isEndMillFill(3.175, 386, 116, PI), true); // Conservative
+  assert.equal(isEndMillFill(3.175, 643, 635, PI), false); // a plunge typed
+  assert.equal(isEndMillFill(12.7, 635, 381, PI), false); // 25 / 15 in/min typed on Keyhole
   const d = drillFeeds(3.175, 'hardwood', PI, 'average');
-  assert.equal(isEndMillFill(3.175, d.rpm, d.feedMm, d.plungeMm, PI), false);
+  assert.equal(isEndMillFill(3.175, d.feedMm, d.plungeMm, PI), false);
 });
 
 test('Drill fills them in for a drill, and keeps its own RPM', () => {
   assert.match(html, /drillTool\(\) \? drillFeeds\(/);
   assert.match(html, /function ownRpm\(\) \{ return state\.currentTab === 'drill' && !state\.chamferMode; \}/);
+});
+
+test('which tools are drills', () => {
+  const at = html.indexOf('  function isDrill('), isDrill = new Function(html.slice(at, html.indexOf('\n  }\n', at) + 4) + '\nreturn isDrill;')();
+  for (const t of [['drill', 'anything'], ['', '1/8" Drill'], ['flat', '1/8 drill bit'], ['flat', 'Brad point 5mm'], ['flat', 'Drillbit 1/8']]) assert.equal(isDrill({ type: t[0], name: t[1] }), true, t.join(' '));
+  for (const t of [['flat', 'Drill Endmill 1/8'], ['flat', '1/8" Milling drill'], ['', 'Drill mill'], ['flat', 'Compression endmill, drill point'], ['flat', 'Countersink w/ drill'],
+    ['v-bit', 'Spot drill'], ['flat', '1/4 end mill'], ['pen', 'drill']]) assert.equal(isDrill({ type: t[0], name: t[1] }), false, t.join(' '));
+  assert.equal(isDrill(null), false);
 });
