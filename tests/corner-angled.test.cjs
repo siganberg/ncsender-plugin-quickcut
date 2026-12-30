@@ -176,6 +176,36 @@ test('angled corner refuses what it cannot cut', function() {
 test('angled corner: the header names the cut', function() {
   const g = makeQuickCutGenerator(false).generateCornerProgram(params({ cutX: 20, cutY: 20 * Math.tan(Math.PI / 6), edgeRadius: 5 }));
   assert.match(g, /Angled Corner/);
-  assert.match(g, /Cut off: 20mm along X, 11\.547mm along Y, 30 deg from the X edge/);
+  assert.match(g, /\(Cut off: 20mm along X, 11\.547mm along Y\)\n\(Cut Angle: 30 deg from the X edge\)/);
   assert.match(g, /Corner Radius: 5mm/);
+});
+
+test('the corner\'s distance to the finished edge counts the rounding', () => {
+  const gen = makeQuickCutGenerator(false);
+  for (const [a, b] of [[20, 20], [40, 10], [3, 100], [50, 10], [100, 3]]) for (const k of [0, 0.2, 0.6, 1]) {
+    const e = k * most(a, b), reach = gen.cornerReach(gen.cornerRadiusPlan(params({ cutX: a, cutY: b, edgeRadius: e })));
+    const real = Math.min(...edge(a, b, e).pts.map(([x, y]) => Math.hypot(x, y)));
+    assert.ok(reach <= real + 1e-6 && real - reach < 0.05, `${a} x ${b} R ${e}: ${reach} vs ${real}`);
+  }
+  assert.ok(Math.abs(gen.cornerReach(gen.cornerRadiusPlan(params({ style: 'radius', radius: 10 }))) - 10 * (Math.SQRT2 - 1)) < 1e-9);
+});
+
+test('a cut outside 1 to 89 degrees is refused, one rounded to the limit is not', () => {
+  for (const [a, b, ok] of [[48, 0.004, false], [100, 1, false], [1, 100, false], [3, 0.052, true], [100, 5728.996, true]]) {
+    const g = makeQuickCutGenerator(false).generateCornerProgram(params({ cutX: a, cutY: b }));
+    assert.equal(/WARNING: invalid/.test(g), !ok, `${a} x ${b}`);
+  }
+});
+
+test('no move goes nowhere, and no arc ends where it starts', () => {
+  for (const inch of [false, true]) for (const [a, b] of [[20, 20], [100, 1.75], [0.3, 0.0053], [0.004, 0.2]]) for (const k of [0.001, 0.5, 0.99999, 1]) {
+    const g = makeQuickCutGenerator(inch).generateCornerProgram(params({ cutX: a, cutY: b, edgeRadius: k * most(a, b), bitDiameter: inch ? 0.02 : 0.5, finishAllowance: 0 }));
+    let at = '';
+    for (const line of g.split('\n')) {
+      const m = /^G([0-3]) X(\S+) Y(\S+)/.exec(line);
+      if (!m) continue;
+      assert.notEqual(m[2] + ' ' + m[3], at, line);
+      at = m[2] + ' ' + m[3];
+    }
+  }
 });

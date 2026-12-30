@@ -4139,7 +4139,7 @@
                 </div>
                 <div class="qc-field" data-cor-style="angled" style="display: none;">
                   <label for="qc-cor-by">Measured By</label>
-                  <select class="qc-select" id="qc-cor-by" title="How the cut is measured. Two Distances: how far from the corner it meets each edge. Distance + Angle: how far along the X edge, and its angle from that edge. Switching keeps the cut.">
+                  <select class="qc-select" id="qc-cor-by" title="How the cut is measured. Two Distances: how far from the corner it meets each edge. Distance + Angle: how far along the X edge, and its angle from that edge. Switching converts the numbers.">
                     <option value="xy" selected>Two Distances</option>
                     <option value="angle">Distance + Angle</option>
                   </select>
@@ -4166,7 +4166,7 @@
                   </div>
                   <div class="qc-field" data-cor-style="angled" style="display: none;">
                     <label for="qc-cor-edge-corner">Corner Radius</label>
-                    <input class="qc-input" type="text" autocomplete="off" spellcheck="false" data-unit="length" id="qc-cor-edge-corner" min="0" step="0.01" value="0" title="Rounds the two new corners, where the cut meets the stock's edges. 0: crisp. The rounding starts a little past the distances above, along each edge.">
+                    <input class="qc-input" type="text" autocomplete="off" spellcheck="false" data-unit="length" id="qc-cor-edge-corner" min="0" step="0.01" value="0" title="Rounds the two new corners, where the cut meets the stock's edges. 0: crisp. The rounding starts past the distances above, along each edge: the note by the top view says where.">
                   </div>
                   <div class="qc-field">
                     <label for="qc-cor-depth">Total Depth</label>
@@ -5806,11 +5806,22 @@
       var cBit = okNum('qc-bit');
       if (isFinite(cBit) && n >= cBit / 2) return 'Finish Pass must be less than the bit radius (' + roundDisplay(cBit / 2) + ')';
     }
-    // An angled corner's rounding: past this no straight cut is left.
+    // An angled cut stays between 1 and 89 degrees, however it's measured.
+    if (id === 'qc-cor-y') {
+      var cx = okNum('qc-cor-x'), cDeg = Math.atan2(n, cx) * 180 / Math.PI;
+      if (isFinite(cx) && !(cDeg > 0.98 && cDeg < 89.02)) return 'Y Distance is too far from X Distance: the cut must be 1 to 89\u00B0 from the X edge';
+    }
+    if (id === 'qc-cor-angle') {
+      var cy = cornerDistances().y, cr = validationRules()['qc-cor-y'];
+      if (isFinite(okNum('qc-cor-x')) && cy > 0 && (cy < cr.min || cy > cr.max)) {
+        return 'At this angle the cut is ' + roundDisplay(cy) + ' ' + state.unitLabel + ' along Y (' + (cy < cr.min ? 'at least ' + cr.min : 'at most ' + cr.max) + ')';
+      }
+    }
+    // An angled corner's rounding: past this no straight cut is left (a
+    // digit over is a rounded maximum, which readCornerForm brings back).
     if (id === 'qc-cor-edge-corner') {
-      var cd = cornerDistances(), cMost = cd.x > 0 && cd.y > 0 ? makeQuickCutGenerator(state.isImperial).cornerEdgeRadiusMax(cd.x, cd.y) : NaN;
-      var cShown = state.isImperial ? Math.floor(cMost * 1e4) / 1e4 : Math.floor(cMost * 1e3) / 1e3;
-      if (isFinite(cMost) && n > cMost * (1 + 1e-6)) return 'Corner Radius must not exceed ' + cShown + ' (no straight cut is left: that\u2019s Style Radius)';
+      var cMost = cornerRoundingMax(), cDigit = state.isImperial ? 1e4 : 1e3, cShown = Math.floor(cMost * cDigit) / cDigit;
+      if (isFinite(cMost) && n > cMost + 1.001 / cDigit) return 'Corner Radius must not exceed ' + cShown + ' (no straight cut is left: that\u2019s Style Radius)';
     }
     if (id === 'qc-cut-step' || id === 'qc-cor-step') {
       var kTot = okNum(id === 'qc-cor-step' ? 'qc-cor-depth' : 'qc-cut-depth');
@@ -10432,7 +10443,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
 
     var cor = saved.corner || {};
     if (cor.corner)                 $('qc-cor-corner').value    = cor.corner;
-    if (cor.radius != null)         $('qc-cor-radius').value    = roundDisplay(mmToDisplay(cor.radius));
+    // (left blank under Angled, it's saved as 0)
+    if (cor.radius > 0)             $('qc-cor-radius').value    = roundDisplay(mmToDisplay(cor.radius));
     // Saved before Angled existed: a radius.
     if (saved.corner)               $('qc-cor-style').value     = cor.style === 'angled' ? 'angled' : 'radius';
     if (cor.by)                     $('qc-cor-by').value        = cornerBy = cor.by === 'angle' ? 'angle' : 'xy';
@@ -11648,6 +11660,11 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     if ($('qc-cor-by').value !== 'angle') return { x: x, y: cornerLinked ? x : num('qc-cor-y', 0) };
     return { x: x, y: deg > 0 && deg < 90 ? x * Math.tan(deg * Math.PI / 180) : 0 };
   }
+  // The most Corner Radius can be for the cut, NaN without one.
+  function cornerRoundingMax() {
+    var d = cornerDistances();
+    return d.x > 0 && d.y > 0 ? makeQuickCutGenerator(state.isImperial).cornerEdgeRadiusMax(d.x, d.y) : NaN;
+  }
   // The fields the style and Measured By use; linked, Y follows X.
   function syncCornerFields() {
     var angled = cornerAngled(), byAngle = $('qc-cor-by').value === 'angle';
@@ -11666,14 +11683,14 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     if (cornerLinked && !byAngle) { y.value = $('qc-cor-x').value; setFieldError(y, null); }
   }
   function readCornerForm() {
-    var common = readCommonParams(), dist = cornerDistances();
+    var common = readCommonParams(), dist = cornerDistances(), most = cornerRoundingMax();
     return Object.assign({}, common, {
       corner:        $('qc-cor-corner').value,
       style:         cornerAngled() ? 'angled' : 'radius',
       radius:        num('qc-cor-radius', 0),
       cutX:          dist.x,
       cutY:          dist.y,
-      edgeRadius:    num('qc-cor-edge-corner', 0),
+      edgeRadius:    isFinite(most) ? Math.min(most, num('qc-cor-edge-corner', 0)) : num('qc-cor-edge-corner', 0),
       finishAllowance: num('qc-cor-finish', 0),
       cutDirection:  $('qc-cor-direction').value,
       depth:         num('qc-cor-depth', 0),
@@ -11704,10 +11721,15 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     var wasteReach, cut;
     if (cornerAngled()) {
       var d = cornerDistances(), ok = d.x > 0 && d.y > 0, face = Math.hypot(d.x, d.y), er = num('qc-cor-edge-corner', 0);
-      wasteReach = ok ? d.x * d.y / face : 0;
+      // (the bit's size doesn't matter here)
+      var gen = makeQuickCutGenerator(state.isImperial), edgeR = ok ? Math.max(0, Math.min(er, cornerRoundingMax())) : 0;
+      var plan = ok ? gen.cornerRadiusPlan({ style: 'angled', cutX: d.x, cutY: d.y, edgeRadius: edgeR, bitDiameter: 1 }) : null;
+      wasteReach = plan ? gen.cornerReach(plan) : 0;
       cut = 'Each depth pass is one straight cut from <strong>' + (d.x > 0 ? roundDisplay(d.x) : '?') + ' ' + u + ' along X</strong> to <strong>' +
         (d.y > 0 ? roundDisplay(d.y) : '?') + ' ' + u + ' along Y</strong>' + (ok ? ' (' + cornerAngleText(d) + ')' : '') +
-        (er > 0 ? ', its ends rounded to R ' + er + ' ' + u : '');
+        // Tangent to the edges, so the rounding starts past the distances.
+        (edgeR > 0 ? ', its ends rounded to R ' + er + ' ' + u + ' (the rounding starts ' + roundDisplay(d.x + edgeR * (face - d.x) / d.y) + ' ' + u + ' along X and ' +
+          roundDisplay(d.y + edgeR * (face - d.y) / d.x) + ' ' + u + ' along Y)' : '');
     } else {
       wasteReach = r > 0 ? r * (Math.SQRT2 - 1) : 0;
       cut = 'One arc per depth pass rounds it to <strong>R ' + (r > 0 ? r : '?') + ' ' + u + '</strong>';
@@ -11735,7 +11757,9 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     // its own proportions, as big as fits.
     var dist = cornerDistances(), known = dist.x > 0 && dist.y > 0, spec = { corner: corner, bitDiameter: 2 * BIT_R, radius: 110 };
     if (angled) {
-      var ax = known ? dist.x : 1, by = known ? dist.y : 1, h = Math.hypot(ax, by);
+      // (past 1 to 89 degrees, refused at the field, it's drawn at the limit)
+      var ax = known ? dist.x : 1, steep = Math.tan(89 * Math.PI / 180);
+      var by = known ? Math.max(ax / steep, Math.min(ax * steep, dist.y)) : 1, h = Math.hypot(ax, by);
       var er = Math.max(0, Math.min(num('qc-cor-edge-corner', 0), gen.cornerEdgeRadiusMax(ax, by)));
       var scale = Math.min(125 / ax, 110 / by, 190 / (ax + er * (h - ax) / by), 150 / (by + er * (h - by) / ax));
       spec = { corner: corner, bitDiameter: 2 * BIT_R, style: 'angled', cutX: ax * scale, cutY: by * scale, edgeRadius: er * scale };
@@ -11863,14 +11887,17 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     selectSeg('qc-cor-direction', [['conventional', 'Conventional'], ['climb', 'Climb'], ['both', 'Both Ways']]);
     selectSeg('qc-cor-style', [['radius', 'Radius'], ['angled', 'Angled']]);
     selectSeg('qc-cor-by', [['xy', 'Two Distances'], ['angle', 'Distance + Angle']]);
-    // Switching how it's measured keeps the cut (the angle to 0.001 degree).
+    // Switching how it's measured keeps the cut.
     cornerBy = $('qc-cor-by').value;
     $('qc-cor-by').addEventListener('change', function() {
       var by = $('qc-cor-by').value;
       if (by === cornerBy) return;
       var x = num('qc-cor-x', 0), y = cornerBy === 'angle' ? 0 : cornerLinked ? x : num('qc-cor-y', 0), deg = num('qc-cor-angle', 0);
       if (by === 'angle' && x > 0 && y > 0) {
-        $('qc-cor-angle').value = Math.max(1, Math.min(89, +(Math.atan2(y, x) * 180 / Math.PI).toFixed(3)));
+        // As many decimals as keep Y where it shows.
+        var exact = Math.atan2(y, x) * 180 / Math.PI, dp = 3, keep = state.isImperial ? 5e-5 : 5e-4;
+        while (dp < 7 && Math.abs(x * Math.tan(+exact.toFixed(dp) * Math.PI / 180) - y) >= keep) dp++;
+        $('qc-cor-angle').value = Math.max(1, Math.min(89, +exact.toFixed(dp)));
       } else if (by === 'xy' && x > 0 && deg >= 1 && deg <= 89) {
         cornerLinked = Math.abs(deg - 45) < 1e-6;
         $('qc-cor-y').value = roundDisplay(x * Math.tan(deg * Math.PI / 180));
@@ -11888,8 +11915,10 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
      'qc-cor-x', 'qc-cor-y', 'qc-cor-angle', 'qc-cor-edge-corner'].forEach(function(id) {
       var redraw = function() {
         syncCornerFields(); updateCornerHint(); updateCornerPreview();
-        // A Corner Radius flagged as too big may fit now.
-        if (id !== 'qc-cor-edge-corner' && $('qc-cor-edge-corner').classList.contains('qc-input-error')) recheckField('qc-cor-edge-corner');
+        // A Corner Radius, Y or angle flagged as too big may fit now.
+        ['qc-cor-edge-corner', 'qc-cor-y', 'qc-cor-angle'].forEach(function(other) {
+          if (id !== other && $(other).classList.contains('qc-input-error')) recheckField(other);
+        });
       };
       $(id).addEventListener('input', redraw);
       $(id).addEventListener('change', redraw);
@@ -18299,7 +18328,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       HELP_CHAMFER + ' On Cutter, the chamfer bevels the edge of the piece you kept, along the cut, out and back: keep the XY zero edge, Target Size and Cutting Length the cut used; <strong>Cut Bit</strong> is the cut&rsquo;s width.' ] },
     corner: { name: 'Corner', notes: [
       'Cuts one square corner off the stock. <strong>Style</strong>: <strong>Radius</strong> rounds it, as a rounded rectangle&rsquo;s corner; <strong>Angled</strong> cuts it off straight. Zero X and Y on that corner (tap it in the top view to pick it) and Z on top of the stock; the stock runs away from the corner.',
-      '<strong>Angled</strong>, <strong>Measured By</strong>: <strong>Two Distances</strong> are from the corner to where the cut meets each edge, so you can mark them on the stock and check them after; the link keeps them equal, for 45&deg;. <strong>Distance + Angle</strong> is the distance along the X edge and the cut&rsquo;s angle from that edge. The top view shows the angle and how long the cut is. <strong>Corner Radius</strong> rounds the two new corners (0: crisp); the rounding starts a little past the distances, along each edge.',
+      '<strong>Angled</strong>, <strong>Measured By</strong>: <strong>Two Distances</strong> are from the corner to where the cut meets each edge, so you can mark them on the stock and check them after; the link keeps them equal, for 45&deg;. <strong>Distance + Angle</strong> is the distance along the X edge and the cut&rsquo;s angle from that edge. The top view shows the angle and how long the cut is. <strong>Corner Radius</strong> rounds the two new corners (0: crisp); the rounding starts past the distances, along each edge, and the note by the top view says where to mark it.',
       'One pass per depth, an arc (Radius) or a straight cut (Angled), <strong>Finish Pass</strong> outside the finished edge, so a corner bigger than the slot comes off as a loose offcut on the last one (a smaller one is all milled away). Then one slim pass at full depth (always Conventional on Both Ways) takes the Finish Pass off for a clean edge (0: none). Each pass starts and ends beside the stock, so every plunge is in the air. ' +
       'Zero Z on the top of the stock: Z0 is its top surface, and <strong>Total Depth</strong> is measured down from it, in passes no deeper than <strong>Depth of Cut</strong>. To cut right through, make Total Depth a little more than the stock is thick. Each pass plunges straight down beside the stock, no faster than the <strong>Plunge Rate</strong>.',
       '<strong>Conventional</strong> is the safer default; <strong>Climb</strong> leaves a cleaner edge but needs a rigid machine. <strong>Both Ways</strong> alternates the depth passes, each starting where the last ended (every other one climbs). Tap the bit&rsquo;s path in the top view to switch.' ] },
@@ -22120,6 +22149,10 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       if (!(r > 0) || finish >= r || !(angled ? a > 0 && b > 0 : R > 0)) return null;
       var most = cornerEdgeRadiusMax(a, b), edgeR = Math.max(0, params.edgeRadius || 0);
       if (angled && edgeR > most * 1.0001) return null;
+      // 1 to 89 degrees (a little over, for distances rounded for display):
+      // past that the cut is a sliver along one edge.
+      var deg = Math.atan2(b, a) * 180 / Math.PI;
+      if (angled && !(deg > 0.97 && deg < 89.03)) return null;
       var corner = params.corner || 'front-left';
       return { angled: angled, R: R, a: a, b: b, h: h, edgeR: Math.min(edgeR, most), r: r,
                rough: r + finish, finish: finish > 1e-9 ? r : 0,
@@ -22129,6 +22162,16 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     // The most an angled corner's two new corners can be rounded: their arcs
     // meet and the straight face is gone, which leaves one plain rounded corner.
     function cornerEdgeRadiusMax(a, b) { return (a + b + Math.hypot(a, b)) / 2; }
+
+    // How far the stock's corner is from the finished edge, rounding included:
+    // the edge is e out from the line between its arcs' centers.
+    function cornerReach(plan) {
+      var a = plan.a, b = plan.b, h = plan.h, e = plan.edgeR;
+      if (!plan.angled) return plan.R * (Math.SQRT2 - 1);
+      var x0 = e, y0 = b + e * (h - b) / a, dx = a + e * (h - a) / b - x0, dy = e - y0, len2 = dx * dx + dy * dy;
+      var t = len2 > 1e-12 ? Math.max(0, Math.min(1, -(x0 * dx + y0 * dy) / len2)) : 0;
+      return Math.hypot(x0 + t * dx, y0 + t * dy) - e;
+    }
 
     // The bit's center for one pass, d out from the finished edge, with the
     // stock at +X +Y: from beside the edge along Y (end 0) round to beside the
@@ -22183,9 +22226,10 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
         extraComments: [
           'Corner: ' + corner + ' (X0 Y0 on it)',
           params.style === 'angled'
-            ? 'Cut off: ' + num(params.cutX) + unitsLabel + ' along X, ' + num(params.cutY) + unitsLabel + ' along Y, ' +
-              +(Math.atan2(params.cutY || 0, params.cutX || 0) * 180 / Math.PI).toFixed(2) + ' deg from the X edge'
+            ? 'Cut off: ' + num(params.cutX) + unitsLabel + ' along X, ' + num(params.cutY) + unitsLabel + ' along Y'
             : 'Radius: ' + num(params.radius) + unitsLabel,
+          params.style === 'angled' && 'Cut Angle: ' +
+              +(Math.atan2(params.cutY || 0, params.cutX || 0) * 180 / Math.PI).toFixed(2) + ' deg from the X edge',
           params.style === 'angled' && 'Corner Radius: ' + num(params.edgeRadius) + unitsLabel,
           'Finish Pass: ' + (finish > 1e-9 ? num(finish) + unitsLabel + ', one pass at full depth'
             : noSpin && params.finishAllowance > 0 ? 'none, for a ' + noSpin : 'none'),
@@ -22234,6 +22278,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
         // In to the edge, along it, and out beside the stock.
         for (var i = 1; i < n; i++) {
           var from = at(i - 1), to = at(i), seg = path[up ? i : n - i];
+          // Nowhere to go once rounded (an arc to its own start is a full turn).
+          if (fixed(to.x, 5) === fixed(from.x, 5) && fixed(to.y, 5) === fixed(from.y, 5)) continue;
           lines.push((seg.cx == null ? 'G1' : ccw ? 'G3' : 'G2') + ' X' + fixed(to.x, 5) + ' Y' + fixed(to.y, 5) +
             (seg.cx == null ? '' : ' I' + fixed(sx * seg.cx - from.x, 5) + ' J' + fixed(sy * seg.cy - from.y, 5)) +
             (i === 1 ? ' F' + feedRate : ''));
@@ -24266,7 +24312,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       generateKeyholeProgram: generateKeyholeProgram,
       generateCornerProgram: generateCornerProgram,
       cornerEdgeRadiusMax: cornerEdgeRadiusMax,
-      cornerRadiusPlan: cornerRadiusPlan,
+      cornerReach: cornerReach,
       cornerPath: cornerPath,
       cornerRadiusPlan: cornerRadiusPlan,
       generateDrillProgram: generateDrillProgram,
