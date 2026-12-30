@@ -1,13 +1,15 @@
 ## What's Changed
 
 ### ✨ New Features
-- **Cutter Finish Pass**: an optional slim last pass (off by default). The depth passes stay that far into the waste, then one full-depth pass cuts the kept edge, so a pass that bent into the piece can't leave a step on it. The run note shows how much time it adds, or would add.
-- **Cutter Target Size 0**: puts the bit's edge exactly on a line through the origin, for trimming to a line you zeroed on.
+- **Angled corners**: Corner can cut a corner of the stock off at an angle, not only round it. Give two distances from the corner, or a distance and an angle, and round the two new corners if you like.
+- **Drill speeds for drills**: a tool whose type is Drill in the Tool Library now gets a drill's RPM and plunge on the Drill tab. A 1/8" drill in hardwood starts at 8000 RPM and 30 in/min; it used to get an end mill's 18000 RPM and a slow plunge, which burned the wood. Drill keeps its own RPM, so the other tabs stay at theirs.
 
 ### 🔧 Improvements
-- **Honeycomb X Count counts columns**, the shifted ones included, as Y Count counts rows. X Count 2 now cuts two columns, not three. Saved patterns load as they cut before.
-- **Depth of Cut follows Total Depth**: entering a Total Depth smaller than Depth of Cut fills Depth of Cut again.
-- **No Finish Pass for a pen, drag knife or laser** on Cutter and Corner: the field is hidden and the program skips it.
+- **Slower Keyhole starting feeds**: a keyhole bit cuts its full depth at once, so it now starts at about half an end mill's feed, with a gentle plunge.
+- **Big patterns**: past 400 copies the preview shows the first copy at a proper size, and enlarging it draws them all (up to 2500). Thanks to stmoha for finding and fixing it.
 
 ### 🐛 Bug Fixes
-- **Star reopens as Star**: opening QuickCut again on the Star tab showed Polygon's fields under a Star title. Thanks to stmoha for finding it.
+- **Copies no longer overlap with Climb**: patterns cut Outside with Climb and spaced by Gap or Overall, or Circular ones by Inside or Outside Radius, could land on top of each other.
+- **Angled slots in inches**, cut Outside and spaced by Gap or Overall, could overlap too.
+
+**Before you cut:** feeds QuickCut filled in before for a drill or keyhole bit are filled in again once. A Feed or Plunge you typed is kept. They are starting points: listen, look at the chips, and adjust.
