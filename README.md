@@ -105,7 +105,7 @@ The **Origin** dots pick which point is X0 Y0: a corner, an edge midpoint, or th
 
 - From a **corner** it moves both ways: front-left moves the cut +X and +Y, back-right −X and −Y. From an **edge** midpoint it moves across that edge only.
 - It doesn't apply to the **center**, a tapped point, or Keyhole's plunge hole, and is greyed out there.
-- A **negative** inset moves the cut that far *out* past the origin instead, e.g. to [round a stock corner](#round-a-stock-corner).
+- A **negative** inset moves the cut that far *out* past the origin instead, e.g. to [round a stock corner](#round-or-angle-a-stock-corner).
 - The **Inset** label is a menu. **Edge Inset** is to the edge of the cut; **Center Inset** is to the copies' centers instead, e.g. the first of a row of holes 10 mm in from the corner whatever the bit (Drill starts on Center Inset). The **XY** choices split it into two boxes, X for a left or right origin point and Y for a front or back one. Switching converts the numbers so nothing moves.
 - The previews show it as a short dashed dimension from the crosshair to the cut. The program header notes it: `Origin: front-left, inset 10mm`, or `inset X 10mm, Y 4mm`, with `to centers` for Center Inset.
 - Circle, Rectangle (and its kinds), Polygon, Star and Slot also have **Shift** (the third choice of Offset from origin to: Edge, Center, Shift; the link button keeps X and Y equal): the origin point lands at X, Y from X0 Y0, +X to the right and +Y to the back, from any origin point. It is the one that works from the **center**: Shift X 30, Y 10 with the center dot cuts the circle centered at X30 Y10. From a corner it matches Inset with signs: front-left Shift 10, 10 is Inset 10. The header notes `shifted X 30mm Y 10mm`. An Inset saved under a center origin stays unused.
@@ -271,7 +271,12 @@ With [Spoilboard Toolbox](https://github.com/tmuka/ncsender-plugin-spoilboard-to
 
 **Cutter** is a cold-saw-style parting cut: one line **Target Size** in from the chosen edge (the bit radius is allowed for), so what you keep is that size. Tap an edge in the preview to choose it; X0 Y0 is on that edge. Multiple depth passes keep the load on the bit down; **Both Ways** alternates them to save the trip back. **Finish Pass** is off (0) unless you set it (0.3 mm is typical; never with a pen, drag knife or laser): the depth passes then stay that far into the waste, and one conventional pass at full depth cuts the kept edge, so a pass that pulled into it leaves no step. The run note shows the time it adds, or would add. **Target Size** 0 cuts with the bit's edge on the line through X0 Y0.
 
-**Corner** (Corner Radius) rounds one square corner of the stock to **Radius**, like one corner of a rounded rectangle. Zero X and Y on that corner (pick it with the buttons or tap it in the top view) and Z on top of the stock; the stock runs away from it. Like an Arc Slot's center line, each depth pass is one arc about the radius's center, with the bit's edge **Finish Pass** outside the radius, so a corner bigger than the slot comes off as a loose offcut on the last one (keep clear; a smaller corner is all milled away). Then one slim pass at full depth (always Conventional on Both Ways) takes the Finish Pass off, tangent to both edges, for a clean edge (0: no finishing pass). Every arc starts and ends beside the stock, with a short lead in and out along the radius, so each plunge is in the air and clear of the finished faces. **Conventional**, **Climb** or **Both Ways** (passes alternate, each starting where the last ended); tap the arc in the top view to switch.
+**Corner** cuts one square corner off the stock. Zero X and Y on that corner (pick it with the buttons or tap it in the top view) and Z on top of the stock; the stock runs away from it. **Style** says how:
+
+- **Radius** rounds it to **Radius**, like one corner of a rounded rectangle.
+- **Angled** cuts it off straight. **Measured By** Two Distances takes **X Distance** and **Y Distance**, from the corner to where the cut meets each edge, so you can mark them on the stock and check them after; the link between them keeps them equal, for 45°. Distance + Angle takes X Distance and the cut's **Angle** from the edge along X (1 to 89°): 20 mm at 30° goes 11.55 mm up the Y edge. The top view shows the angle and the length of the cut. **Corner Radius** rounds the two new corners (0: crisp), each tangent to the cut and the stock's edge, so the rounding starts past the distances: on a 20 × 20 corner, 5 mm reaches about 2 mm further along each edge, and more on an uneven cut. The note by the top view gives the exact distances to mark. As big as it goes, no straight cut is left, just a plain rounded corner.
+
+Each depth pass is one arc or one straight cut with the bit's edge **Finish Pass** outside the finished edge, so a corner bigger than the slot comes off as a loose offcut on the last one (keep clear; a smaller corner is all milled away). Then one slim pass at full depth (always Conventional on Both Ways) takes the Finish Pass off for a clean edge (0: no finishing pass). Every pass starts and ends beside the stock, so each plunge is in the air and clear of the finished faces; crisp corners are cut by running straight on past them. **Conventional**, **Climb** or **Both Ways** (passes alternate, each starting where the last ended); tap the bit's path in the top view to switch.
 
 ## Recipes
 
@@ -279,9 +284,9 @@ With [Spoilboard Toolbox](https://github.com/tmuka/ncsender-plugin-spoilboard-to
 
 A groove 10 mm in from the edges of a 300 × 200 board: zero X/Y on the board's front-left corner, then a Rectangle 280 × 180, Inner (perimeter), Origin front-left, Inset 10. A second run with Inset 0 and Outer (part) at 300 × 200 cuts the board to its final size from the same zero.
 
-### Round a stock corner
+### Round or angle a stock corner
 
-Use **Corner**: zero X/Y on the corner, pick it, and type the **Radius**. It cuts one arc per depth pass and a finishing pass at full depth.
+Use **Corner**: zero X/Y on the corner, pick it, and type the **Radius**, or pick **Angled** and type how far along each edge the cut goes. It cuts one pass per depth and a finishing pass at full depth.
 
 The older way, one pass with no clearing: zero X/Y on the corner. Then a Slot: Arc, **Radius** = corner radius + bit radius, **Start Angle** facing the corner (front-left 180, front-right 270, back-right 0, back-left 90), **Sweep** 90, **Center line**, that corner as the Origin, and **Inset** = minus the bit diameter. The bit's centre runs a bit radius outside the finished edge, starting and ending a bit radius outside the two stock edges, level with the tangent points, so the round blends into them. E.g. a 10 mm round with a 6 mm bit: Radius 13, Inset −6. (The Origin box includes the bit's own width on a Center line cut, which is why the inset is a whole bit diameter.)
 
