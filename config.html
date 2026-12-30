@@ -8148,7 +8148,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       var c = off ? { x: -off.x, y: -off.y } : trace.plunges[0] || { x: 0, y: 0 };
       // A loop is wherever the path comes back to a point it passed: a
       // lead-in from the middle doesn't count as part of it.
-      var parts = [], loops = [], loopMoves = [], chain = [], moves = [], verts = [], end = null;
+      var parts = [], loops = [], loopMoves = [], nearly = [], chain = [], moves = [], verts = [], end = null;
       var same = function(a, b) { return Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6; };
       trace.plunges.forEach(function(q) { parts.push({ u0: q.x - c.x, v0: q.y - c.y, u1: q.x - c.x, v1: q.y - c.y }); });
       trace.moves.forEach(function(m) {
@@ -8164,8 +8164,32 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
         for (var j = 0; j < verts.length; j++) {
           if (same(verts[j], end)) { loops.push(chain.slice(j)); loopMoves.push(moves.slice(j)); break; }
         }
+        // A ramp in ends at 3 decimals, where the lap runs at 5: the
+        // nearest point within a thousandth, if need be.
+        var best = 1.1e-3, hit = -1;
+        for (var i = 0; i < verts.length - 1; i++) {
+          var gap = Math.hypot(verts[i].x - end.x, verts[i].y - end.y);
+          if (gap < best) { best = gap; hit = i; }
+        }
+        if (hit >= 0 && Math.hypot(m.x1 - m.x0, m.y1 - m.y0) > 2.2e-3) nearly.push([chain.slice(hit), moves.slice(hit)]);
         verts.push(end);
       });
+      // (Only where no loop that closes exactly goes round the whole part: a
+      // ramp's own turns can close too.)
+      var across = function(loop) {
+        var u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+        loop.forEach(function(q) {
+          for (var t = 0; t <= 1; t += 0.125) {
+            var pt = patternRadiusPoint(q, t);
+            u0 = Math.min(u0, pt.u); v0 = Math.min(v0, pt.v); u1 = Math.max(u1, pt.u); v1 = Math.max(v1, pt.v);
+          }
+        });
+        return Math.hypot(u1 - u0, v1 - v0);
+      };
+      if (nearly.length) {
+        var widest = loops.reduce(function(w, l) { return Math.max(w, across(l)); }, 0);
+        nearly.forEach(function(l) { if (across(l[0]) > 1.02 * widest) { loops.push(l[0]); loopMoves.push(l[1]); } });
+      }
       if (parts.length) {
         var r = Math.max(0, params.bitDiameter || 0) / 2, outer = p.cutType === 'outer' && loops.length > 0;
         geom = { parts: parts, loops: loops, r: r, outer: outer };
@@ -8217,16 +8241,20 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     var nearIx = patternPartIndex(geom.parts, r), loopIx = geom.loops.map(patternLoopIndex), memo = {}, samples = {}, ids = {}, nid = 0;
     // Short names for long keys (a loop's key is all its moves).
     var idOf = function(k) { return k in ids ? ids[k] : (ids[k] = nid++); };
-    var clearOf = function(pt) { return patternRadiusClear(nearIx, pt.u, pt.v, r - 1e-9); };
+    // (Give for the program's rounding: an arc cut again a pass deeper can
+    // have its center a little off, and mustn't read as in the way.)
+    var clearOf = function(pt) { return patternRadiusClear(nearIx, pt.u, pt.v, r - (state.isImperial ? 5e-5 : 2e-4)); };
     loopMoves.forEach(function(moves, li) {
       var sigs = moves.map(function(m) { return idOf(JSON.stringify(m)); });
       var loopKey = idOf(sigs.slice().sort(function(a, b) { return a - b; }).join(','));
       var area = 0;
       moves.forEach(function(m) {
-        var q = patternRadiusPart(m);
+        // (patternRadiusPart runs every arc counter-clockwise: a clockwise
+        // one, on a Climb lap, counts the other way)
+        var q = patternRadiusPart(m), dir = m.cx !== undefined && m.cw ? -1 : 1;
         for (var k = 0; k < 8; k++) {
           var a = patternRadiusPoint(q, k / 8), b = patternRadiusPoint(q, (k + 1) / 8);
-          area += a.u * b.v - b.u * a.v;
+          area += dir * (a.u * b.v - b.u * a.v);
         }
       });
       var side = area > 0 ? 1 : -1;
