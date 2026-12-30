@@ -14991,6 +14991,13 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   function topView(svg, sh) {
     // Fine enough for a big pattern's small copies, zoomed in.
     var F = function(v) { return v.toFixed(3); };
+    // The shape's offsets are the same for every copy: worked out once (an
+    // ellipse's or an arch's is slow, 2500 times over).
+    var offsetOf = sh.offset, offsets = {};
+    sh = Object.assign({}, sh, { offset: function(d, cr) {
+      var key = d + '|' + cr;
+      return key in offsets ? offsets[key] : (offsets[key] = offsetOf.call(this, d, cr));
+    } });
     var cutType = sh.cutType, copies = sh.copies, total = copies.length, turn = sh.turn || 0, firstOnly = svg.qcFirstOnly = firstCopyOnly(total, svg);
     if (firstOnly) copies = copies.slice(0, 1);
     var p0 = copies[0], b = sh.box, Wb = b.x1 - b.x0, Hb = b.y1 - b.y0, CR = sh.CR, relief = sh.relief;
