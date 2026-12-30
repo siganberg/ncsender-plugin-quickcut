@@ -10300,7 +10300,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     // Kept with the next save, so the menu still reads MDF / Plywood.
     if (fresh) initialConfig = Object.assign(initialConfig || {}, { common: Object.assign({}, common, { material: 'mdf', feedsAuto: true }) });
     var firstFeeds = function(bitMm, keyhole) {
-      return (keyhole ? keyholeFeeds : startingFeeds)(bitMm, state.flutes, 'mdf', feedsLimits(), state.feedsStyle);
+      return (keyhole ? keyholeFeeds : startingFeeds)(bitMm, state.flutes, common.material || 'mdf', feedsLimits(), state.feedsStyle);
     };
     if (noFeeds) $('qc-rpm').value = firstFeeds(3.175).rpm;
     if (!drillsOwn) state.sharedRpm = $('qc-rpm').value;
@@ -10341,7 +10341,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       }
       state.toolByShape[shape] = s.tool || {
         // A Keyhole's first bit is a common keyhole bit (keyholeFirstBitMm).
-        bitDiameter:    firstBit,
+        bitDiameter:    firstBit || (noFeeds ? 3.175 : firstBit),
         feedRate:       common.feedRate != null ? common.feedRate : first.feedMm,
         plungeFeedRate: common.plungeFeedRate != null ? common.plungeFeedRate : first.plungeMm
       };
@@ -11210,21 +11210,28 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   var autosaveTimer = null;
   function autosaveSoon() {
     clearTimeout(autosaveTimer);
-    autosaveTimer = setTimeout(function() {
-      if (!rootAlive()) return;
-      var tab = state.currentTab, read = AUTOSAVE_READERS[tab];
-      if (!read) return;
-      var page = ROOT.querySelector('.qc-content.active');
-      if (page && page.querySelector('.qc-input-error')) return;
-      try {
-        var params = read();
-        params.shape = tab;
-        saveSettings(params);
-      } catch (e) { console.warn('[QuickCut] autosave skipped:', e); }
-    }, 400);
+    autosaveTimer = setTimeout(autosave, 400);
+  }
+  function autosave() {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = null;
+    if (!rootAlive()) return;
+    var tab = state.currentTab, read = AUTOSAVE_READERS[tab];
+    if (!read) return;
+    var page = ROOT.querySelector('.qc-content.active');
+    if (page && page.querySelector('.qc-input-error')) return;
+    try {
+      var params = read();
+      params.shape = tab;
+      saveSettings(params);
+    } catch (e) { console.warn('[QuickCut] autosave skipped:', e); }
   }
   function watchAutosave() {
     ROOT.addEventListener('change', function(ev) { if (ev.isTrusted) autosaveSoon(); });
+    // Off to another tab: what was just typed is saved for the one it's on.
+    ROOT.addEventListener('click', function(ev) {
+      if (autosaveTimer && ev.target.closest && ev.target.closest('.qc-nav-btn')) autosave();
+    }, true);
     ROOT.addEventListener('click', function(ev) {
       if (ev.isTrusted && ev.target.closest && ev.target.closest('.qc-content button, .qc-content .qc-switch, .qc-content [role="radio"]')) autosaveSoon();
     });
@@ -13245,11 +13252,11 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
   }
   // A tab as it opens, once the tool table is in: a drill's or Keyhole's
   // feeds saved before they had their own, and still the end mill's that
-  // QuickCut filled in, are filled in again and saved. Typed ones stay.
+  // QuickCut filled in, are filled in again and saved. Typed and Loaded ones stay.
   function settleFeeds() {
-    if (!state.toolsRead || state.chamferMode || state.enteringChamfer || state.feedsFor !== undefined) return;
+    if (!state.toolsRead || state.chamferMode || state.enteringChamfer || state.feedsFor != null) return;
     var kind = toolKind(), tab = state.currentTab;
-    if ((kind === 'drill' || kind === 'keyhole') && $('qc-material').value &&
+    if (state.feedsFor === undefined && (kind === 'drill' || kind === 'keyhole') && $('qc-material').value &&
         isEndMillFill(displayToMm(num('qc-bit', 0)), feedMm('qc-feed'), feedMm('qc-plunge'), feedsLimits())) {
       fillStartingFeeds(true);
       var tool = state.toolByShape[tab] = readToolFromInputs(), patch = {};
@@ -13321,7 +13328,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     }
     if (deep && state.feedsAuto && !state.stepTyped[m[1]] && (deep.compression || penTool())) { fillStartingFeeds(true); return; }
     // Typed for the bit that's in, so kept with others of its kind.
-    if (/^qc-(rpm|feed|plunge)$/.test(el.id) && toolKind()) state.feedsFor = toolKind();
+    if (/^qc-(rpm|feed|plunge)$/.test(el.id) && state.toolsRead) state.feedsFor = toolKind();
     if (/^qc-(rpm|feed|plunge|[a-z]+-step(over)?)$/.test(el.id)) setFeedsAuto(false);
   }
   // Which way the picked tool's flutes send chips, for a narrow hole's
@@ -13383,7 +13390,9 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     $('qc-bit').addEventListener('change', function() {
       if (state.restoring) return;
       setTimeout(function() {
-        var switched = state.feedsFor != null && state.feedsFor !== toolKind();
+        // (A size typed in place of a drill's could be a drill's too.)
+        var info = bitToolInfo(), unknown = state.feedsFor === 'drill' && !(info.n || info.type || info.name);
+        var switched = state.feedsFor != null && state.feedsFor !== toolKind() && !unknown;
         if (state.feedsAuto || switched) fillStartingFeeds(true);
       }, 0);
     });
