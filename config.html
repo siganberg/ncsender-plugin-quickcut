@@ -4563,6 +4563,8 @@
     // the run note is written, with the tab drawn.
     Promise.all([toolsRead, stockRead, refreshWco(), experimentalRead, document.fonts && document.fonts.ready]).catch(function() {}).then(function() {
       early = null;
+      state.toolsRead = true;
+      if (rootAlive()) settleFeeds();
       if (!rootAlive() || !ROOT.classList.contains('qc-loading')) return;
       clearTimeout(_runTimer);
       updateRunNote();
@@ -4625,6 +4627,7 @@
     if (target === 'planer') setTimeout(updatePlanerPreview, 0);
     if (target === 'jointer') updateJointerPreview();
     state.currentTab = target;
+    if (TOOL_SHAPES.indexOf(target) >= 0) settleFeeds();
     showBitTool();
     scheduleRunNote();
     closeEnlargedPreview();
@@ -6606,6 +6609,38 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     var push = style === 'aggressive' ? 1.25 : style === 'conservative' && !m.keepChip ? 0.75 : 1;
     var feed = Math.round(Math.min(L.maxFeed || Infinity, Math.min(f.feedMm / 2, 1524) * push));
     return { rpm: f.rpm, chipMm: feed / (f.rpm * (flutes >= 1 ? flutes : 2)), feedMm: feed, plungeMm: Math.round(Math.min(254, f.plungeMm, feed * 0.3)), keyhole: true };
+  }
+  // A drill's starting feeds. startingFeeds plunges an end mill at 30% of its
+  // side feed: a 1/8" drill got 18000 RPM and 0.0003" a turn, which rubs and
+  // burns. A drill is sized by how far it goes down each turn: a share of its
+  // diameter (DRILL_TURN: the share, and the most in mm), at a slow RPM: 80
+  // m/min at its rim, but no slower than 8000, about the least a router
+  // spindle holds, or $31. The style: Aggressive goes down x1.25; Conservative
+  // stays at Average's, since a slower plunge is what burns. Past the Z axis's
+  // max rate the RPM comes down first, so the drill keeps its bite.
+  var DRILL_TURN = { softwood: [0.04, 0.2], hardwood: [0.03, 0.15], mdf: [0.04, 0.2], hdpe: [0.04, 0.2], acrylic: [0.02, 0.1],
+                     polycarbonate: [0.025, 0.12], aluminum: [0.02, 0.12], foam: [0.05, 0.3] };
+  function drillFeeds(bitMm, material, limits, style) {
+    var L = limits || {}, t = DRILL_TURN[material] || DRILL_TURN.mdf;
+    var top = L.maxRpm || 24000, least = Math.min(top, Math.max(L.minRpm || 0, 8000)), maxZ = L.maxPlunge || Infinity;
+    var rpm = Math.min(top, Math.max(least, Math.min(18000, Math.round(80000 / (Math.PI * bitMm) / 100) * 100)));
+    var turn = Math.min(t[1], t[0] * bitMm) * (style === 'aggressive' ? 1.25 : 1);
+    if (rpm * turn > maxZ) rpm = Math.max(least, Math.floor(maxZ / turn / 100) * 100);
+    var plunge = Math.round(Math.min(maxZ, rpm * turn));
+    return { rpm: rpm, chipMm: plunge / rpm, feedMm: plunge, plungeMm: plunge, capped: rpm * turn > maxZ + 1, drill: true };
+  }
+  // Whether these feeds are what startingFeeds fills in for an end mill of
+  // that size, in any material and style: QuickCut's own from before Keyhole
+  // and Drill had theirs, not typed ones.
+  function isEndMillFill(bitMm, rpm, feedMm, plungeMm, limits) {
+    return Object.keys(NcFeeds.MATERIALS).some(function(m) {
+      return ['conservative', 'average', 'aggressive'].some(function(style) {
+        return [1, 2, 3, 4].some(function(n) {
+          var f = startingFeeds(bitMm, n, m, limits, style);
+          return f.rpm === rpm && Math.abs(f.feedMm - feedMm) < 1.5 && Math.abs(f.plungeMm - plungeMm) < 1.5;
+        });
+      });
+    });
   }
 
   // Length / feed fields are type="text" (a number input throws away
@@ -10030,8 +10065,14 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
 
   // Read/write helpers for the per-shape Tool card. Values in state are
   // canonical mm / mm-per-min; DOM shows active-unit values.
+  // The Spindle RPM is shared by every tab but Drill, which keeps its own (in
+  // its tool): a drill turns far slower than an end mill, whose feed at a
+  // drill's RPM would be too much for it.
+  function ownRpm() { return state.currentTab === 'drill' && !state.chamferMode; }
   function readToolFromInputs() {
+    if (!ownRpm()) state.sharedRpm = num('qc-rpm', 0);
     return {
+      spindleRpm:     ownRpm() ? num('qc-rpm', 0) : undefined,
       bitDiameter:    displayToMm(num('qc-bit', 0)),
       feedRate:       feedMm('qc-feed'),
       plungeFeedRate: feedMm('qc-plunge'),
@@ -10044,6 +10085,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     if (tool.bitDiameter != null)    $('qc-bit').value    = roundDisplay(mmToDisplay(tool.bitDiameter));
     if (tool.feedRate != null)       writeFeed('qc-feed', tool.feedRate);
     if (tool.plungeFeedRate != null) writeFeed('qc-plunge', tool.plungeFeedRate);
+    var rpm = tool.spindleRpm != null ? tool.spindleRpm : state.sharedRpm;
+    if (rpm != null) $('qc-rpm').value = rpm;
     setBitTool(tool.toolNumber, tool.toolMm);
   }
   // The tool Bit Diameter was picked from (its T number and diameter in
@@ -10228,7 +10271,9 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     var common = saved.common || {};
     var rect = saved.rectangle || {};
     // Spindle & Coolant stay common across shapes.
-    if (common.spindleRpm != null)     $('qc-rpm').value    = common.spindleRpm;
+    // (a Loaded Drill program's RPM is Drill's own: see ownRpm)
+    var drillsOwn = loaded && loaded.drill && loaded.drill.tool && loaded.drill.tool.spindleRpm != null;
+    if (common.spindleRpm != null && !drillsOwn) $('qc-rpm').value = common.spindleRpm;
     if (common.spindleDelay != null)   $('qc-delay').value  = common.spindleDelay;
     if (common.mistM7 != null)         $('qc-mist').checked  = !!common.mistM7;
     if (common.floodM8 != null)        $('qc-flood').checked = !!common.floodM8;
@@ -10251,6 +10296,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       return (keyhole ? keyholeFeeds : startingFeeds)(bitMm, state.flutes, 'mdf', feedsLimits(), state.feedsStyle);
     };
     if (fresh) $('qc-rpm').value = firstFeeds(3.175).rpm;
+    if (!drillsOwn) state.sharedRpm = num('qc-rpm', 0);
     if (!loaded) {
       $('qc-save-files').checked = !!common.saveToFileManager;
       $('qc-save-files').addEventListener('change', function() {
@@ -10277,6 +10323,15 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       var s = saved[shape] || {};
       var firstBit = shape === 'keyhole' && !loaded ? keyholeFirstBitMm() : common.bitDiameter;
       var first = fresh ? firstFeeds(firstBit || 3.175, shape === 'keyhole') : {};
+      if (shape === 'keyhole' && !s.tool && !loaded && !fresh) {
+        // Never saved: its own feeds for its first bit, not the last tab's
+        // (typed ones are kept if they're slower).
+        var k = keyholeFeeds(firstBit, state.flutes, common.material || 'mdf', feedsLimits(), state.feedsStyle);
+        var typed = !state.feedsAuto && common.feedRate > 0;
+        state.toolByShape.keyhole = { bitDiameter: firstBit, feedRate: typed ? Math.min(common.feedRate, k.feedMm) : k.feedMm,
+                                      plungeFeedRate: typed && common.plungeFeedRate > 0 ? Math.min(common.plungeFeedRate, k.plungeMm) : k.plungeMm };
+        return;
+      }
       state.toolByShape[shape] = s.tool || {
         // A Keyhole's first bit is a common keyhole bit (keyholeFirstBitMm).
         bitDiameter:    firstBit,
@@ -10598,6 +10653,9 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       toolNumber:     bitTool().n,
       toolMm:         bitTool().mm
     };
+    // Drill's RPM is kept with its tool; the other tabs keep theirs.
+    if (ownRpm()) toolForShape.spindleRpm = params.spindleRpm;
+    else state.sharedRpm = params.spindleRpm;
     if (params.shape === 'rectangle') {
       body.rectangle = {
         tool:         toolForShape,
@@ -10789,7 +10847,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     if (TOOL_SHAPES.indexOf(params.shape) >= 0) {
       state.toolByShape[params.shape] = toolForShape;
     }
-    persistSettings(body);
+    persistSettings(ownRpm() ? Object.assign({}, body, { common: Object.assign({}, common, { spindleRpm: state.sharedRpm }) }) : body);
     return { shape: params.shape, settings: body[params.shape], common: common };
   }
 
@@ -11012,6 +11070,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       }
       ROOT.querySelectorAll('.qc-input-error').forEach(function(el) { recheckField(el.id); });
       closeLoadPanel();
+      feedsSettled[data.shape] = true;
       switchTab(data.shape);
       var exp = !experimentalOn() && experimentalUses.some(function(uses) { return uses(loaded); });
       if (exp) setExperimental(true, true);
@@ -11071,7 +11130,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       fields: Array.prototype.map.call(ROOT.querySelectorAll('input, select'), function(el) {
         return { el: el, value: el.value, checked: el.checked };
       }),
-      tools: JSON.parse(JSON.stringify(state.toolByShape))
+      tools: JSON.parse(JSON.stringify(state.toolByShape)), sharedRpm: state.sharedRpm
     };
   }
   function restoreForm(snap) {
@@ -11081,7 +11140,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       f.el.value = f.value; f.el.checked = f.checked;
       changed.push(f.el);
     });
-    state.toolByShape = snap.tools;
+    state.toolByShape = snap.tools; state.sharedRpm = snap.sharedRpm;
     ROOT.querySelectorAll('.qc-origin-grid').forEach(function(grid) {
       var id = grid.getAttribute('data-picker-for');
       setOriginPickerValue(id, $(id).value);
@@ -12070,12 +12129,14 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     state.enteringChamfer = false;
     var first = !state.chamferMode;
     state.chamferMode = target;
+    // (not at Drill's own RPM)
+    if (first && state.sharedRpm != null) $('qc-rpm').value = state.sharedRpm;
     // The Chamfer tab's own V-bit (kept apart from the drill or end mill):
     // its saved one, unless that's a tool table bit that isn't a V-bit; else
     // a V-bit from the tool table (pickVBit). With none, the shape's bit
     // stays and the note by Generate asks for the V-bit.
     var saved = state.toolByShape.chamfer, savedT = saved && saved.toolNumber && toolEntry(saved.toolNumber);
-    if (saved && !(savedT && vBitOf(savedT) == null)) writeToolToInputs(saved);
+    if (saved && !(savedT && vBitOf(savedT) == null)) { writeToolToInputs(saved); toolKindNow = toolKind(); }
     else if (first || saved) {
       var v = pickVBit();
       if (v) { applyBitTool(v); chamferForPickedTool(v); }
@@ -13041,6 +13102,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     var dpre = state.chamferMode ? null : TAB_PREFIX[state.currentTab];
     if (!quiet && dpre && state.stepTyped[dpre]) { delete state.stepTyped[dpre]; persistSettings({ common: { stepTyped: state.stepTyped } }); }
     var f = dpre === 'key' ? keyholeFeeds(bit, state.flutes, v, feedsLimits(), state.feedsStyle)
+      : drillTool() ? drillFeeds(bit, v, feedsLimits(), state.feedsStyle)
       : startingFeeds(bit, state.flutes, v, feedsLimits(), state.feedsStyle, deepFeeds(dpre));
     // Never deeper than the Total Depth: one pass then cuts it all.
     var stepMm = stepWithinDepth(dpre, f.stepMm);
@@ -13060,6 +13122,14 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     setFeedsAuto(true);
     var u = state.unitLabel, chip = roundDisplay(mmToDisplay(f.chipMm)), sel = $('qc-material');
     var styleSel = $('qc-feeds-style'), styleName = state.feedsStyle && state.feedsStyle !== 'average' ? ' \u00b7 ' + styleSel.options[styleSel.selectedIndex].textContent.replace(/^Material \u00b7 /, '') : '';
+    if (f.drill) {
+      var peck = num('qc-drl-peck', 0), most = roundDisplay(mmToDisplay(3 * bit)), deepHole = num('qc-drl-depth', 0) > most;
+      setTimeout(function() { showTooltip($('qc-plunge'), sel.options[sel.selectedIndex].textContent + styleName + ', a ' + roundDisplay(mmToDisplay(bit)) + ' ' + u + ' drill: ' +
+        f.rpm + ' RPM, down ' + feedToDisplay(f.plungeMm) + ' ' + u + '/min, ' + chip + ' ' + u + ' a turn' + (f.capped ? ' (held to the Z axis\u2019s max rate)' : '') +
+        '. Slower down or faster round rubs, and burns wood.' + (deepHole && !(peck > 0 && peck <= most) ? ' Peck every ' + most + ' ' + u + ' or less to clear the chips.' : '') +
+        ' A start: listen, look at the chips, and adjust.', TOOLTIP_OK, true); }, 0);
+      return;
+    }
     setTimeout(function() { showTooltip(feed, sel.options[sel.selectedIndex].textContent + styleName + ', a ' + state.flutes + '-flute ' +
       roundDisplay(mmToDisplay(bit)) + ' ' + u + ' bit: ' + f.rpm + ' RPM, ' + chip + ' ' + u + ' a tooth' +
       (f.rpmLowered ? ', RPM lowered so the feed doesn\u2019t thin the chip' : '') +
@@ -13072,6 +13142,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       (f.deepChip < 1 ? ', a deep pass: chip ' + Math.round(f.deepChip * 100) + '%' : '') +
       ($('qc-' + pre + '-stepover') && pre !== 'plan' ? ', Stepover ' + f.stepoverPct + '%' : '') + '.' +
       (v === 'aluminum' ? ' Aluminum: a 1-flute bit, and air or mist.' : '') +
+      (dpre === 'drl' ? ' That\u2019s for an end mill: a drill picked from the Tool Library gets a drill\u2019s feeds.' : '') +
       ' A start: listen, look at the chips, and adjust.', TOOLTIP_OK, true); }, 0);
   }
   // The tab's Total Depth in mm (0 if it has none or it's blank), and a
@@ -13127,6 +13198,31 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     var t = bitToolInfo(), type = String(t.type || '').trim();
     var kind = /^pen$/i.test(type) ? 'pen' : /^drag[-_ ]?knife$/i.test(type) ? 'drag knife' : '';
     return kind ? { kind: kind, n: t.n || 0, fluteMm: t.fluteMm || 0 } : null;
+  }
+  // Whether Drill is drilling with a drill (its tool type, or its name says
+  // so), not an end mill, which keeps an end mill's feeds.
+  function drillTool() {
+    if (state.currentTab !== 'drill' || state.chamferMode) return false;
+    var t = bitToolInfo(), name = t.name || '';
+    return /^drill$/i.test(String(t.type || '').trim()) || (/\bdrill\b/i.test(name) && !/\bmill\b/i.test(name));
+  }
+  // What the feeds in the Tool card are for: a pen, a drag knife, a drill, or
+  // any other bit (''). Going from one to another always fills them in.
+  function toolKind() {
+    var pen = penTool();
+    return pen ? 'T' + pen.n + ' ' + pen.kind : drillTool() ? 'drill' : '';
+  }
+  // A tab as it opens, once the tool table is in: Keyhole's or a drill's
+  // feeds still the end mill's QuickCut used to fill in are filled in
+  // again. Once for each tab, and never over typed or Loaded feeds.
+  var feedsSettled = {}, toolKindNow = '';
+  function settleFeeds() {
+    toolKindNow = toolKind();
+    var tab = state.currentTab;
+    if (!state.toolsRead || state.chamferMode || state.enteringChamfer || feedsSettled[tab] || !(tab === 'keyhole' || drillTool())) return;
+    feedsSettled[tab] = true;
+    if (!$('qc-material').value || penTool()) return;
+    if (isEndMillFill(displayToMm(num('qc-bit', 0)), num('qc-rpm', 0), feedMm('qc-feed'), feedMm('qc-plunge'), feedsLimits())) fillStartingFeeds(true);
   }
   // A pen or drag knife has no chip to size its feeds by: what was last
   // typed with it, else 75 in/min (1905 mm/min) by the Material menu's
@@ -13239,13 +13335,11 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       fillStartingFeeds(false);
     });
     // A new bit gets its own feeds, unless they've been changed by hand;
-    // going to or from a pen or drag knife always does (neither's feeds suit the other).
-    var lastPen = '';
+    // going to or from a pen, drag knife or drill always does (neither's feeds suit the other).
     $('qc-bit').addEventListener('change', function() {
       setTimeout(function() {
-        var pen = penTool(), key = pen ? 'T' + pen.n + ' ' + pen.kind : '';
-        var switched = key !== lastPen;
-        lastPen = key;
+        var key = toolKind(), switched = key !== toolKindNow;
+        toolKindNow = key;
         if (state.feedsAuto || switched) fillStartingFeeds(true);
       }, 0);
     });
@@ -18090,6 +18184,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       HELP_CHAMFER + ' On Keyhole, the chamfer goes round the opening at the surface (the head&rsquo;s hole and the neck&rsquo;s slot), and the card asks for the <strong>Keyhole Bit</strong> (its head) and its <strong>Neck</strong> (blank: half the head), as the Tool card holds the V-bit; keep the Origin and pattern the keyhole program used.' ] },
     drill: { name: 'Drill', notes: [
       'Holes the size of the <strong>Bit Diameter</strong>. Every Z move is at the <strong>Plunge Rate</strong>, so Feed Rate is greyed out.',
+      'With a <strong>drill</strong> picked (its type in the Tool Library, or its name), the Material fills in a drill&rsquo;s feeds: a slow Spindle RPM (8000 for 1/8&quot; and bigger) and a plunge that takes a real bite each turn, 3% of its diameter in hardwood. A drill that turns fast and goes down slowly only rubs, and burns wood. If it still burns, slow the RPM or raise the Plunge Rate, and peck every 3 diameters or less; if it squeals or bends, lower the Plunge Rate a little. Conservative is the same as Average here; Aggressive goes down &times;1.25. An end mill keeps an end mill&rsquo;s feeds. Drill keeps its own Spindle RPM; the other tabs share one.',
       '<strong>Peck Depth</strong> 0 drills in one plunge. Otherwise each peck goes that much deeper, then <strong>Full</strong> lifts above the surface to clear chips, or <strong>Short</strong> backs off 0.5 mm (0.02") to break the chip. <strong>Dwell at Bottom</strong> pauses at full depth.',
       'With a pattern, the Origin is a point of the <strong>box around the holes</strong>, OR tap a hole in the preview to make that hole X0 Y0.',
       HELP_CHAMFER + ' On Drill, the card asks for the <strong>Hole Diameter</strong> (the drill&rsquo;s size, as the Tool card holds the V-bit), and the Feed Rate comes back on for the chamfer&rsquo;s laps. <strong>Method</strong> Plunge goes straight down at each hole&rsquo;s center instead, like a countersink, until the V&rsquo;s cone meets the chamfer&rsquo;s edge: quicker, but the V-bit has to be wider than the hole and chamfer, and the tip goes the hole&rsquo;s radius deeper (at 90&deg;). Keep the Origin and pattern the drill program used, so each chamfer lands on its hole.' ] },
@@ -18257,7 +18352,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
       '<strong>Feed</strong> is RPM &times; flutes &times; the chip each flute takes, which grows with the bit up to the material&rsquo;s limit; <strong>Plunge</strong> is 30% of it; ' +
       '<strong>Depth</strong> is the depth of each pass, a share of the bit, and how many passes make the Total Depth. A compression bit cuts in the fewest equal passes its flutes and 3&times; its width allow, and a pass deeper than the bit is wide takes a slightly thinner chip. ' +
       'Conservative is &times;0.75 and Aggressive &times;1.25 on the feed (plastics and aluminum keep their chip), &times;0.75 and &times;1.2 on the depth. All stay within the machine&rsquo;s spindle range and max feed, and starting feeds stop at ' +
-      feedToDisplay(max) + ' ' + u + '/min. A start: listen, look at the chips, and adjust.</p>';
+      feedToDisplay(max) + ' ' + u + '/min. Keyhole and Drill fill in their own: a keyhole bit goes slower than an end mill its size, and a drill turns slower and goes down faster. A start: listen, look at the chips, and adjust.</p>';
     var ctl = '<div class="qc-fh-ctl">' +
       '<div class="qc-field"><label for="qc-fh-source">Tools</label><select class="qc-select" id="qc-fh-source">' +
         '<option value="mine"' + (feedsHelp.source === 'mine' ? ' selected' : '') + (mine.length ? '' : ' disabled') + '>My tool table (' + mine.length + ')</option>' +
@@ -18324,7 +18419,17 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     }).join('');
     return missing + '<table class="qc-fh-table"><thead><tr><th>Tool</th><th>&Oslash; ' + u + '</th><th>Flutes</th><th>RPM</th>' +
       '<th>Conservative</th><th>Average</th><th>Aggressive</th><th>Notes</th></tr></thead><tbody>' + body + '</tbody></table>' +
-      '<p class="qc-fh-note">Each style: Feed (' + u + '/min), Plunge, Depth of each pass &times; passes for the Total Depth, and the chip per flute (' + u + '). A bar on the left marks a row to look at.</p>';
+      '<p class="qc-fh-note">Each style: Feed (' + u + '/min), Plunge, Depth of each pass &times; passes for the Total Depth, and the chip per flute (' + u + '). A bar on the left marks a row to look at.</p>' + drillsHelp(mat, limits);
+  }
+  // The tool table's drills, on the Drill tab: RPM and Plunge Rate.
+  function drillsHelp(mat, limits) {
+    var drills = (feedsHelp.source === 'mine' ? (state.tools || []).filter(function(t) { return t.mm > 0 && /^drill$/i.test(t.type || ''); })
+      .map(function(t) { return { name: 'T' + t.n + ' ' + t.name, mm: t.mm }; }) : [{ name: '1/8" drill', mm: 3.175 }, { name: '1/4" drill', mm: 6.35 }]);
+    if (!drills.length) return '';
+    return '<p class="qc-fh-note"><strong>Drills, on Drill</strong> (Average): ' + drills.map(function(t) {
+      var f = drillFeeds(t.mm, mat, limits, 'average');
+      return helpEscape(t.name) + ' ' + f.rpm + ' RPM, plunge ' + feedToDisplay(f.plungeMm);
+    }).join('; ') + ' ' + state.unitLabel + '/min.</p>';
   }
 
   // The table on paper: in a frame of its own, so only it prints, not
