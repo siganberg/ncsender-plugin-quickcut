@@ -197,3 +197,81 @@ test('the header gives an outside ratio as each copy over the last', () => {
   const g = gen.generateCircleProgram({ ...common, diameter: 20, cutType: 'outer', concentric: concentric({ direction: 'outside', stepMode: 'ratio', step: 80, copies: 2 }) });
   assert.match(g, /\(Concentric copies: 2 outside, each 125% of the last\)/);
 });
+
+// Each copy at 3.6% is 28 times the last: the sixth was 400 million inches
+// across, and checking its tabs ran out of memory.
+const inch = makeQuickCutGenerator(true);
+const SHAPES = {
+  circle: ['generateCircleProgram', { diameter: 1.759 }],
+  rectangle: ['generateRectangleProgram', { width: 1.759, height: 1.2, cornerRadius: 0 }],
+  polygon: ['generatePolygonProgram', { diameter: 1.759, sides: 6 }],
+  star: ['generatePolygonProgram', { kind: 'star', diameter: 1.759, innerDiameter: 0.7, sides: 5 }],
+  slot: ['generateSlotProgram', { width: 0.5, length: 1.759 }]
+};
+const inchCut = { ...common, bitDiameter: 0.2, depth: 0.19, depthOfCut: 0.06, cutType: 'outer', tabs: { enabled: true, count: 2, width: 0.24, height: 0.07 } };
+for (const [shape, [fn, size]] of Object.entries(SHAPES)) {
+  test(`${shape}: outside ratio copies past the biggest size are left out, not written`, () => {
+    for (const [step, copies] of [[3.6, 6], [50, 50], [1, 50]]) {
+      const p = { ...inchCut, ...size, concentric: concentric({ direction: 'outside', stepMode: 'ratio', step, copies }) };
+      const { list, tooBig, skipped } = plan2(p, shape);
+      assert.equal(list.length - 1 + tooBig, copies, 'every copy is cut or counted');
+      assert.equal(skipped, 0);
+      assert.ok(tooBig > 0);
+      const g = inch[fn](p);
+      assert.match(g, new RegExp(`\\(Concentric copies over 200inch, left out: ${tooBig}\\)`));
+      const nums = g.split('\n').filter(l => /^G[0123] /.test(l)).join(' ').match(/[XY]\S+/g);
+      nums.forEach(w => assert.match(w, /^[XY]-?\d+\.\d+$/));
+      assert.ok(Math.max(...nums.map(w => Math.abs(parseFloat(w.slice(1))))) <= 101, 'inside 200 in and the bit');
+      assert.match(g, /; Tab/);
+    }
+  });
+}
+function plan2(p, shape) { return inch.concentricPlan(p, shape, inch.concentricFits(shape)); }
+
+test('a copy at the biggest size is still cut; a gentle arc slot counts its own length', () => {
+  const c = (diameter) => plan({ ...common, diameter, cutType: 'outer', concentric: concentric({ direction: 'outside', stepMode: 'ratio', step: 50, copies: 1 }) }, 'circle');
+  assert.equal(c(2500).list.length, 2);
+  assert.equal(c(2500.1).tooBig, 1);
+  // Radius 4000 through 2 degrees is only 140 long.
+  const s = { ...common, slotType: 'arc', radius: 4000, sweepDeg: 2, startAngleDeg: 0, width: 20, cutType: 'outer', concentric: concentric({ direction: 'outside', stepMode: 'ratio', step: 80, copies: 2 }) };
+  assert.equal(plan(s, 'slot').list.length, 3);
+});
+
+test('tabs on a huge outline are checked near the tabs only', () => {
+  const R = 5e6, t = Date.now();
+  const segs = [{ type: 'arc', cx: 0, cy: 0, r: R, a0: 0, a1: 2 * Math.PI, len: 2 * Math.PI * R }];
+  assert.equal(gen.tabIntervals(segs, { count: 4, width: 6, height: 2 }, 3).length, 4);
+  assert.ok(Date.now() - t < 1000);
+});
+
+// The path near a tab, on an arc: found whichever way round the arc runs, and
+// however many turns its angles are written with.
+test('an arc passing close to a tab drops it, in either direction and across 0 degrees', () => {
+  const r = 3, R = 100, tabs = { count: 1, width: 6, height: 2 };
+  // A straight edge beside the arc's rightmost point, its middle at angle 0.
+  const left = (gap, a0, a1) => gen.tabIntervals([
+    { type: 'line', x0: R + gap, y0: -80, x1: R + gap, y1: 80, len: 160 },
+    { type: 'arc', cx: 0, cy: 0, r: R, a0, a1, len: R * Math.abs(a1 - a0) }
+  ], tabs, 2 * r).length;
+  const T = 2 * Math.PI;
+  const arcs = [[-0.5, 0.5], [0.5, -0.5], [0.02, 0.9], [-0.02, -0.9], [0.9, 0.02], [-0.9, -0.02], [0, T], [T, 0]];
+  for (const [a0, a1] of arcs) for (const turns of [-2, -1, 0, 1, 3]) {
+    const at = `${a0} to ${a1}, ${turns} turns on`;
+    assert.equal(left(4, a0 + turns * T, a1 + turns * T), 0, `cut through: ${at}`);
+    assert.equal(left(9, a0 + turns * T, a1 + turns * T), 1, `clear of it: ${at}`);
+  }
+  // Nothing of the arc near the tab: it holds.
+  assert.equal(left(4, 0.2, 1), 1);
+});
+
+test('the size limit leaves inside copies alone, and is named when no copy fits', () => {
+  const inside = (o, shape) => plan({ ...common, ...o, cutType: 'inner', concentric: concentric({ copies: 3, step: 5 }) }, shape);
+  // 4900 across the flats is 5658 across the points; the arc's circle is 5200.
+  assert.equal(inside({ sides: 6, sizeMode: 'flats', sizeValue: 4900, diameter: 4900 / Math.cos(Math.PI / 6) }, 'polygon').list.length, 4);
+  assert.equal(inside({ slotType: 'arc', radius: 2600, sweepDeg: 118, startAngleDeg: 0, width: 60 }, 'slot').list.length, 4);
+  for (const [shape, [fn, size]] of Object.entries(SHAPES)) {
+    const big = Object.fromEntries(Object.entries(size).map(([k, v]) => [k, typeof v === 'number' && k !== 'sides' ? v * 2 : v]));
+    const g = inch[fn]({ ...inchCut, ...big, concentric: concentric({ direction: 'outside', stepMode: 'ratio', step: 1, copies: 1 }) });
+    assert.match(g, /\(Concentric copies over 200inch, left out: 1\)/, shape);
+  }
+});
