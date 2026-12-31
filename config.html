@@ -23780,8 +23780,8 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
     }
     // The shape and its copies in cutting order, smallest first, each
     // { k, params, dx, dy, turn } (k 0: the shape itself), leaving out copies
-    // too small to be the shape or too small for the bit (`fits`), and ones
-    // bigger than a shape's size can be typed (a Ratio's soon are).
+    // too small to be the shape or too small for the bit (`fits`), and outside
+    // ones bigger than a shape's size can be typed (a Ratio's soon are).
     var maxCopySize = isImperial ? 200 : 5000;
     function concentricAcross(params, shape) {
       var across = 2 * concentricSize(params, shape), c = shape === 'slot' && slotCenterline(params);
@@ -23798,7 +23798,7 @@ if (typeof window !== 'undefined') window.NcFeeds = NcFeeds;
         var p = ratio ? scaledShape(params, shape, Math.pow(step / 100, sign < 0 ? k : -k))
           : e.spacing === 'scale' ? scaledShape(params, shape, size > 0 ? (size + sign * k * step) / size : 0)
           : offsetShape(params, shape, sign * k * step);
-        if (p && concentricAcross(p, shape) > maxCopySize + 1e-6) { tooBig++; continue; }
+        if (p && sign > 0 && concentricAcross(p, shape) > maxCopySize + 1e-6) { tooBig++; continue; }
         if (!p || (fits && !fits(p))) { skipped++; continue; }
         list.push({ k: k, params: p, dx: k * (Number(e.shiftX) || 0), dy: k * (Number(e.shiftY) || 0), turn: k * (Number(e.turn) || 0) });
       }

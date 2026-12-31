@@ -243,3 +243,35 @@ test('tabs on a huge outline are checked near the tabs only', () => {
   assert.equal(gen.tabIntervals(segs, { count: 4, width: 6, height: 2 }, 3).length, 4);
   assert.ok(Date.now() - t < 1000);
 });
+
+// The path near a tab, on an arc: found whichever way round the arc runs, and
+// however many turns its angles are written with.
+test('an arc passing close to a tab drops it, in either direction and across 0 degrees', () => {
+  const r = 3, R = 100, tabs = { count: 1, width: 6, height: 2 };
+  // A straight edge beside the arc's rightmost point, its middle at angle 0.
+  const left = (gap, a0, a1) => gen.tabIntervals([
+    { type: 'line', x0: R + gap, y0: -80, x1: R + gap, y1: 80, len: 160 },
+    { type: 'arc', cx: 0, cy: 0, r: R, a0, a1, len: R * Math.abs(a1 - a0) }
+  ], tabs, 2 * r).length;
+  const T = 2 * Math.PI;
+  const arcs = [[-0.5, 0.5], [0.5, -0.5], [0.02, 0.9], [-0.02, -0.9], [0.9, 0.02], [-0.9, -0.02], [0, T], [T, 0]];
+  for (const [a0, a1] of arcs) for (const turns of [-2, -1, 0, 1, 3]) {
+    const at = `${a0} to ${a1}, ${turns} turns on`;
+    assert.equal(left(4, a0 + turns * T, a1 + turns * T), 0, `cut through: ${at}`);
+    assert.equal(left(9, a0 + turns * T, a1 + turns * T), 1, `clear of it: ${at}`);
+  }
+  // Nothing of the arc near the tab: it holds.
+  assert.equal(left(4, 0.2, 1), 1);
+});
+
+test('the size limit leaves inside copies alone, and is named when no copy fits', () => {
+  const inside = (o, shape) => plan({ ...common, ...o, cutType: 'inner', concentric: concentric({ copies: 3, step: 5 }) }, shape);
+  // 4900 across the flats is 5658 across the points; the arc's circle is 5200.
+  assert.equal(inside({ sides: 6, sizeMode: 'flats', sizeValue: 4900, diameter: 4900 / Math.cos(Math.PI / 6) }, 'polygon').list.length, 4);
+  assert.equal(inside({ slotType: 'arc', radius: 2600, sweepDeg: 118, startAngleDeg: 0, width: 60 }, 'slot').list.length, 4);
+  for (const [shape, [fn, size]] of Object.entries(SHAPES)) {
+    const big = Object.fromEntries(Object.entries(size).map(([k, v]) => [k, typeof v === 'number' && k !== 'sides' ? v * 2 : v]));
+    const g = inch[fn]({ ...inchCut, ...big, concentric: concentric({ direction: 'outside', stepMode: 'ratio', step: 1, copies: 1 }) });
+    assert.match(g, /\(Concentric copies over 200inch, left out: 1\)/, shape);
+  }
+});
